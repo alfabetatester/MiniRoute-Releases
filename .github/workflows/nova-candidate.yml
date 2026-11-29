@@ -12,7 +12,27 @@ concurrency:
   group: nova-candidate
   cancel-in-progress: false
 jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.check.outputs.revision }}
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="$(gh api repos/confeden/Nova-Android --jq .default_branch)"
+          revision="$(gh api "repos/confeden/Nova-Android/commits/$branch" --jq .sha)"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          needed=true
+          if [[ "$revision" == 79869dbfe5ca9b85f51bd8bf250cecf18fb84b0a ]]; then needed=false; fi
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
   build:
+    needs: discover
+    if: needs.discover.outputs.needed == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -40,8 +60,7 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        branch="$(gh api repos/confeden/Nova-Android --jq .default_branch)"
-        revision="$(gh api "repos/confeden/Nova-Android/commits/$branch" --jq .sha)"
+        revision="${{ needs.discover.outputs.revision }}"
         printf '%s\n' "$revision" > miniroute/nova-revision.txt
         [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
         echo "revision=$revision" >> "$GITHUB_OUTPUT"
@@ -256,3 +275,15 @@ jobs:
       run: |
         echo "Tested Nova revision: ${{ steps.nova.outputs.revision }}" >> "$GITHUB_STEP_SUMMARY"
         echo "Debug regression checks passed; no signed release was published." >> "$GITHUB_STEP_SUMMARY"
+    - name: Save tested revision provenance
+      run: |
+        mkdir -p candidate-result
+        printf '%s\n' "${{ steps.nova.outputs.revision }}" > candidate-result/nova-revision.txt
+        git -C miniroute rev-parse HEAD > candidate-result/miniroute-revision.txt
+        printf '%s\n' "$GITHUB_RUN_ID" > candidate-result/run-id.txt
+    - uses: actions/upload-artifact@v4
+      with:
+        name: nova-candidate-provenance
+        path: candidate-result/
+        if-no-files-found: error
+        retention-days: 30
