@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           cd candidate
           test "$(cat run-id.txt)" = "$RUN_ID"
-          test "$(cat miniroute-revision.txt)" = a1ef5b7dece58ab6373f996b2752914f4718eb23
+          test "$(cat miniroute-revision.txt)" = 650128846fe50431d5417cbb88f589b566db930e
           nova="$(cat nova-revision.txt)"
           [[ "$nova" =~ ^[0-9a-f]{40}$ ]]
           version="$(jq -er .versionName version.json)"
@@ -51,7 +51,7 @@ jobs:
           test "$code" = "$((171+minor-35))"
           sha256sum --check --strict SHA256SUMS
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name,.body] | @json' > /tmp/releases.jsonl
-          if grep -Fq "Nova revision: $nova; overlay: a1ef5b7dece58ab6373f996b2752914f4718eb23" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if grep -Fq "Nova revision: $nova; overlay: 650128846fe50431d5417cbb88f589b566db930e" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Duplicate release; skipping'
             echo 'publish=false' >> "$GITHUB_OUTPUT"
             exit 0
@@ -95,4 +95,4 @@ jobs:
           NOVA: ${{ steps.validate.outputs.nova }}
         run: |
           set -euo pipefail
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Nova revision: $NOVA; overlay: a1ef5b7dece58ab6373f996b2752914f4718eb23. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Nova revision: $NOVA; overlay: 650128846fe50431d5417cbb88f589b566db930e. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
