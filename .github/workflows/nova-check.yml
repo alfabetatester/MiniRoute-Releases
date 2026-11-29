@@ -1,0 +1,35 @@
+name: Check Nova upstream daily
+'on':
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-check.yml']
+  schedule:
+    - cron: '0 17 * * *'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare pinned and upstream revisions
+        env:
+          GH_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pinned="$(gh api repos/alfabetatester/MiniRoute/contents/nova-revision.txt --jq .content | base64 -d | tr -d '[:space:]')"
+          [[ "$pinned" =~ ^[0-9a-f]{40}$ ]]
+          branch="$(GH_TOKEN="$GITHUB_TOKEN" gh api repos/confeden/Nova-Android --jq .default_branch)"
+          latest="$(GH_TOKEN="$GITHUB_TOKEN" gh api "repos/confeden/Nova-Android/commits/$branch" --jq .sha)"
+          [[ "$latest" =~ ^[0-9a-f]{40}$ ]]
+          {
+            echo '## Nova upstream check'
+            echo "Pinned: $pinned"
+            echo "Upstream: $latest"
+            if [[ "$pinned" != "$latest" ]]; then
+              echo 'Update candidate available; stable APK remains unchanged.'
+            else
+              echo 'Already current.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
