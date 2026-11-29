@@ -1,0 +1,63 @@
+name: Plan verified Nova release
+'on':
+  workflow_run:
+    workflows: ['Nova candidate regression build']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nova-release-plan
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check candidate provenance exists
+        id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "nova-candidate-provenance" and .expired == false)] | length')"
+          echo "present=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.artifact.outputs.present == '1'
+        with:
+          name: nova-candidate-provenance
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Allocate next release version
+        if: steps.artifact.outputs.present == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > tags.txt
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          nova = Path('candidate/nova-revision.txt').read_text().strip()
+          source = Path('candidate/miniroute-revision.txt').read_text().strip()
+          assert re.fullmatch(r'[0-9a-f]{40}', nova)
+          assert source == 'fe85317ab3728b8aca86955294ba32b0897296c2'
+          assert Path('candidate/run-id.txt').read_text().strip() == os.environ['RUN_ID']
+          versions = [int(m[1]) for tag in Path('tags.txt').read_text().splitlines() if (m := re.fullmatch(r'v1\.([0-9]+)', tag))]
+          minor = max([35] + versions) + 1
+          plan = dict(versionName=f'1.{minor}', versionCode=171+minor-35, novaRevision=nova, minirouteRevision=source, candidateRun=int(os.environ['RUN_ID']))
+          Path('release-plan.json').write_text(json.dumps(plan, indent=2)+'\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('## Proposed release\n\n```json\n'+json.dumps(plan,indent=2)+'\n```\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: steps.artifact.outputs.present == '1'
+        with:
+          name: nova-release-plan
+          path: release-plan.json
+          if-no-files-found: error
+          retention-days: 30
