@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           cd candidate
           test "$(cat run-id.txt)" = "$RUN_ID"
-          test "$(cat miniroute-revision.txt)" = fe85317ab3728b8aca86955294ba32b0897296c2
+          test "$(cat miniroute-revision.txt)" = a1ef5b7dece58ab6373f996b2752914f4718eb23
           nova="$(cat nova-revision.txt)"
           [[ "$nova" =~ ^[0-9a-f]{40}$ ]]
           version="$(jq -er .versionName version.json)"
@@ -51,7 +51,7 @@ jobs:
           test "$code" = "$((171+minor-35))"
           sha256sum --check --strict SHA256SUMS
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name,.body] | @json' > /tmp/releases.jsonl
-          if grep -Fq "Nova revision: $nova" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if grep -Fq "Nova revision: $nova; overlay: a1ef5b7dece58ab6373f996b2752914f4718eb23" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Duplicate release; skipping'
             echo 'publish=false' >> "$GITHUB_OUTPUT"
             exit 0
@@ -71,6 +71,7 @@ jobs:
           CODE: ${{ steps.validate.outputs.code }}
         run: |
           set -euo pipefail
+          sdkmanager "build-tools;35.0.0" >/dev/null
           tools="$ANDROID_HOME/build-tools/35.0.0"
           test -x "$tools/apksigner"
           badging="$("$tools/aapt" dump badging candidate/candidate.apk)"
@@ -94,4 +95,4 @@ jobs:
           NOVA: ${{ steps.validate.outputs.nova }}
         run: |
           set -euo pipefail
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Nova revision: $NOVA. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Nova revision: $NOVA; overlay: a1ef5b7dece58ab6373f996b2752914f4718eb23. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
