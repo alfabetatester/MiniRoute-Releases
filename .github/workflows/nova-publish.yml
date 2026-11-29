@@ -1,0 +1,97 @@
+name: Sign and publish verified Nova candidate
+'on':
+  workflow_run:
+    workflows: ['Nova candidate regression build']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: nova-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "unsigned-nova-release" and .expired == false)] | length')"
+          echo "present=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.artifact.outputs.present == '1'
+        with:
+          name: unsigned-nova-release
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Validate release input
+        if: steps.artifact.outputs.present == '1'
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          cd candidate
+          test "$(cat run-id.txt)" = "$RUN_ID"
+          test "$(cat miniroute-revision.txt)" = fe85317ab3728b8aca86955294ba32b0897296c2
+          nova="$(cat nova-revision.txt)"
+          [[ "$nova" =~ ^[0-9a-f]{40}$ ]]
+          version="$(jq -er .versionName version.json)"
+          code="$(jq -er .versionCode version.json)"
+          [[ "$version" =~ ^1\.[0-9]+$ ]]
+          minor="${version#1.}"
+          test "$minor" -gt 35
+          test "$code" = "$((171+minor-35))"
+          sha256sum --check --strict SHA256SUMS
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name,.body] | @json' > /tmp/releases.jsonl
+          if grep -Fq "Nova revision: $nova" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Duplicate release; skipping'
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "nova=$nova" >> "$GITHUB_OUTPUT"
+      - name: Verify package and sign without executing candidate code
+        if: steps.validate.outputs.publish == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.MINIROUTE_BETA_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.MINIROUTE_BETA_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MINIROUTE_BETA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MINIROUTE_BETA_KEY_PASSWORD }}
+          VERSION: ${{ steps.validate.outputs.version }}
+          CODE: ${{ steps.validate.outputs.code }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$tools/apksigner"
+          badging="$("$tools/aapt" dump badging candidate/candidate.apk)"
+          grep -F "package: name='test.alphabetatester.miniroute' versionCode='$CODE' versionName='$VERSION'" <<< "$badging"
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
+          mkdir -p distribution
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "distribution/MiniRoute-v$VERSION.apk" candidate/candidate.apk
+          "$tools/apksigner" verify --print-certs "distribution/MiniRoute-v$VERSION.apk" > /tmp/cert.txt
+          digest="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/cert.txt)"
+          test "$digest" = fc720789ba27cd8dfb13010bd5e8b14408b15302d0d1f22599421c9f14cc335d
+          printf '%s\n' "$digest" > distribution/SIGNING_CERTIFICATE_SHA256.txt
+          (cd distribution && sha256sum *.apk > SHA256SUMS)
+      - name: Publish candidate without replacing stable release
+        if: steps.validate.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.validate.outputs.version }}
+          NOVA: ${{ steps.validate.outputs.nova }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Nova revision: $NOVA. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
