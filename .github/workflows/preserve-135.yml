@@ -1,0 +1,33 @@
+name: Preserve verified MiniRoute 1.35
+'on':
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/preserve-135.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-apk-1.35
+          run-id: 46111763173
+          github-token: ${{ github.token }}
+          path: distribution
+      - name: Verify and preserve tested APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd distribution
+          sha256sum --check --strict SHA256SUMS
+          test "$(cat SIGNING_CERTIFICATE_SHA256.txt)" = fc720789ba27cd8dfb13010bd5e8b14408b15302d0d1f22599421c9f14cc335d
+          test "$(find . -maxdepth 1 -name '*.apk' | wc -l)" -eq 1
+          if gh release view v1.35 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing overwrite'
+            exit 1
+          fi
+          gh release create v1.35 --repo "$GITHUB_REPOSITORY" --target 81dde573b9b2ebb108dd74584231c692850807c7 --title "MiniRoute 1.35" --latest --notes "Device-tested baseline. New signing certificate requires uninstalling older versions once. Source revision: fe85317ab3728b8aca86955294ba32b0897296c2." ./*.apk SHA256SUMS SIGNING_CERTIFICATE_SHA256.txt
