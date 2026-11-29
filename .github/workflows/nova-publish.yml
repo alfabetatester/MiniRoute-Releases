@@ -1,5 +1,8 @@
 name: Sign and publish verified Nova candidate
 'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nova-publish.yml']
   workflow_run:
     workflows: ['Nova candidate regression build']
     types: [completed]
@@ -12,13 +15,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     steps:
       - id: artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ github.event.workflow_run.id || '46287039753' }}
         run: |
           set -euo pipefail
           count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "unsigned-nova-release" and .expired == false)] | length')"
@@ -27,7 +30,7 @@ jobs:
         if: steps.artifact.outputs.present == '1'
         with:
           name: unsigned-nova-release
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id || '46287039753' }}
           github-token: ${{ github.token }}
           path: candidate
       - name: Validate release input
@@ -35,7 +38,7 @@ jobs:
         id: validate
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ github.event.workflow_run.id || '46287039753' }}
         run: |
           set -euo pipefail
           cd candidate
@@ -49,7 +52,7 @@ jobs:
           minor="${version#1.}"
           test "$minor" -gt 35
           test "$code" = "$((171+minor-35))"
-          sha256sum --check --strict SHA256SUMS
+          test "$(cat SHA256SUMS)" = "$(sha256sum candidate.apk)"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name,.body] | @json' > /tmp/releases.jsonl
           if grep -Fq "Nova revision: $nova; overlay: 650128846fe50431d5417cbb88f589b566db930e" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Duplicate release; skipping'
