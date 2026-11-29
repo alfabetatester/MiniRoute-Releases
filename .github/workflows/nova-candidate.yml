@@ -17,6 +17,8 @@ jobs:
     outputs:
       revision: ${{ steps.check.outputs.revision }}
       needed: ${{ steps.check.outputs.needed }}
+      version: ${{ steps.check.outputs.version }}
+      code: ${{ steps.check.outputs.code }}
     steps:
       - id: check
         env:
@@ -29,10 +31,15 @@ jobs:
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
           needed=true
           if [[ "$revision" == 79869dbfe5ca9b85f51bd8bf250cecf18fb84b0a ]]; then needed=false; fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name, .body] | @json' > /tmp/releases.jsonl
+          if grep -Fq "Nova revision: $revision" /tmp/releases.jsonl; then needed=false; fi
+          minor="$(python3 -c 'import json,re; print(max([35]+[int(m[1]) for l in open("/tmp/releases.jsonl") if (m:=re.fullmatch(r"v1\.([0-9]+)",json.loads(l)[0]))])+1)')"
+          echo "version=1.$minor" >> "$GITHUB_OUTPUT"
+          echo "code=$((171+minor-35))" >> "$GITHUB_OUTPUT"
           echo "needed=$needed" >> "$GITHUB_OUTPUT"
   build:
     needs: discover
-    if: needs.discover.outputs.needed == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.discover.outputs.needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -105,6 +112,9 @@ jobs:
       run: python3 miniroute/tools/miniroute/apply_sky_ui.py backend
     - name: Preserve native binding and audited UI names in release
       run: cat miniroute/tools/miniroute/release-proguard.pro >> backend/app/proguard-rules.pro
+    - name: Set candidate version
+      run: |
+        printf '{"versionName":"%s","versionCode":%s}\n' '${{ needs.discover.outputs.version }}' '${{ needs.discover.outputs.code }}' > miniroute/version.json
     - name: Set independently versioned MiniRoute packaging
       run: python3 miniroute/tools/miniroute/configure_release.py backend miniroute/version.json
     - name: Install Go toolchain
@@ -275,6 +285,14 @@ jobs:
       run: |
         echo "Tested Nova revision: ${{ steps.nova.outputs.revision }}" >> "$GITHUB_STEP_SUMMARY"
         echo "Debug regression checks passed; no signed release was published." >> "$GITHUB_STEP_SUMMARY"
+    - name: Build unsigned release after regression checks
+      working-directory: backend
+      run: |
+        ./gradlew :app:assembleFdroidRelease -PminirouteAllowUnsignedRelease=true --no-daemon --no-configuration-cache
+        apk="$(find app/build/outputs/apk/fdroid/release -maxdepth 1 -name '*.apk' -print -quit)"
+        test -n "$apk"
+        mkdir -p ../unsigned-release
+        cp "$apk" ../unsigned-release/candidate.apk
     - name: Save tested revision provenance
       run: |
         mkdir -p candidate-result
@@ -287,3 +305,14 @@ jobs:
         path: candidate-result/
         if-no-files-found: error
         retention-days: 30
+    - name: Save release input
+      run: |
+        cp miniroute/version.json unsigned-release/
+        cp candidate-result/*.txt unsigned-release/
+        (cd unsigned-release && sha256sum candidate.apk > SHA256SUMS)
+    - uses: actions/upload-artifact@v4
+      with:
+        name: unsigned-nova-release
+        path: unsigned-release/
+        if-no-files-found: error
+        retention-days: 7
