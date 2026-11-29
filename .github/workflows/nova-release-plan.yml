@@ -45,7 +45,7 @@ jobs:
           nova = Path('candidate/nova-revision.txt').read_text().strip()
           source = Path('candidate/miniroute-revision.txt').read_text().strip()
           assert re.fullmatch(r'[0-9a-f]{40}', nova)
-          assert source == 'fe85317ab3728b8aca86955294ba32b0897296c2'
+          assert source == 'a1ef5b7dece58ab6373f996b2752914f4718eb23'
           assert Path('candidate/run-id.txt').read_text().strip() == os.environ['RUN_ID']
           versions = [int(m[1]) for tag in Path('tags.txt').read_text().splitlines() if (m := re.fullmatch(r'v1\.([0-9]+)', tag))]
           minor = max([35] + versions) + 1
