@@ -13,7 +13,7 @@ concurrency:
 jobs:
   publish:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - id: artifact
         env:
@@ -71,7 +71,7 @@ jobs:
           CODE: ${{ steps.validate.outputs.code }}
         run: |
           set -euo pipefail
-          sdkmanager "build-tools;35.0.0" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" >/dev/null
           tools="$ANDROID_HOME/build-tools/35.0.0"
           test -x "$tools/apksigner"
           badging="$("$tools/aapt" dump badging candidate/candidate.apk)"
