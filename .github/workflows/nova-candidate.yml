@@ -32,7 +32,7 @@ jobs:
           needed=true
            # Rebuild baseline once to deliver updater overlay.
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name, .body] | @json' > /tmp/releases.jsonl
-          if grep -Fq "Nova revision: $revision; overlay: 650128846fe50431d5417cbb88f589b566db930e" /tmp/releases.jsonl; then needed=false; fi
+          if grep -Fq "Nova revision: $revision; overlay: 13e9d2baf990a89e75afb5d92a6a434b01542cdc" /tmp/releases.jsonl; then needed=false; fi
           minor="$(python3 -c 'import json,re; print(max([35]+[int(m[1]) for l in open("/tmp/releases.jsonl") if (m:=re.fullmatch(r"v1\.([0-9]+)",json.loads(l)[0]))])+1)')"
           echo "version=1.$minor" >> "$GITHUB_OUTPUT"
           echo "code=$((171+minor-35))" >> "$GITHUB_OUTPUT"
@@ -47,7 +47,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         repository: alfabetatester/MiniRoute
-        ref: 650128846fe50431d5417cbb88f589b566db930e
+        ref: 13e9d2baf990a89e75afb5d92a6a434b01542cdc
         token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
         path: miniroute
         persist-credentials: false
