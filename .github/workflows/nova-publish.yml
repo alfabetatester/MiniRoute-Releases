@@ -51,7 +51,7 @@ jobs:
           test "$code" = "$((171+minor-35))"
           test "$(cat SHA256SUMS)" = "$(sha256sum candidate.apk)"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | [.tag_name,.body] | @json' > /tmp/releases.jsonl
-          if grep -Fq "Nova revision: $nova; overlay: 13e9d2baf990a89e75afb5d92a6a434b01542cdc" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if grep -Fq "revision: $nova; overlay: 13e9d2baf990a89e75afb5d92a6a434b01542cdc" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Duplicate release; skipping'
             echo 'publish=false' >> "$GITHUB_OUTPUT"
             exit 0
@@ -95,4 +95,4 @@ jobs:
           NOVA: ${{ steps.validate.outputs.nova }}
         run: |
           set -euo pipefail
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Nova revision: $NOVA; overlay: 13e9d2baf990a89e75afb5d92a6a434b01542cdc. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Engine revision: $NOVA; overlay: 13e9d2baf990a89e75afb5d92a6a434b01542cdc. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
