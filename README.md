@@ -1,7 +1,57 @@
-# MiniRoute — APK Releases
+<div align="center">
 
-Public distribution of signed MiniRoute Android APKs. The source and CI configuration remain in a separate private repository.
+# MiniRoute
 
-Download APKs from [GitHub Releases](https://github.com/alfabetatester/MiniRoute-Releases/releases), and verify `SHA256SUMS` and the signing certificate.
+**Свободный доступ. Защищённое соединение. Минимум настроек.**
 
-Automated builds from upstream updates are prereleases until tested on a physical device. Android requires confirmation to install APK updates.
+![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Release](https://img.shields.io/github/v/release/alfabetatester/MiniRoute-Releases?style=flat-square&color=168BE8)
+![License](https://img.shields.io/badge/License-GPL--3.0-168BE8?style=flat-square)
+
+[**Скачать MiniRoute**](https://github.com/alfabetatester/MiniRoute-Releases/releases/latest)
+
+</div>
+
+---
+
+## О приложении
+
+MiniRoute — VPN для Android с автоматическим подбором способа подключения, защищённым DNS и встроенной фильтрацией трафика. Приложение объединяет сетевые функции в минималистичном интерфейсе: достаточно нажать одну кнопку.
+
+## Возможности
+
+| Функция | Описание |
+| --- | --- |
+| 🌐 VPN | Автоматический выбор транспорта и восстановление соединения |
+| 🔓 Доступ к ресурсам | Адаптация к сетевым ограничениям и DPI |
+| 🛡️ Защищённый DNS | DNS-over-HTTPS для перехваченных DNS-запросов |
+| 🚫 Фильтрация | Блокировка рекламных и отслеживающих доменов |
+| 🇷🇺 Маршрутизация | Российские домены и исключения направляются напрямую |
+| 🔄 Обновления | Ежедневное обновление правил и уведомления о новых версиях приложения |
+| 🎨 Интерфейс | Sky Blue Liquid Glass, светлая и тёмная темы |
+
+## Установка
+
+1. Скачайте APK из [последнего стабильного релиза](https://github.com/alfabetatester/MiniRoute-Releases/releases/latest).
+2. При необходимости разрешите установку приложений из выбранного источника.
+3. Откройте MiniRoute и подтвердите системный запрос на подключение VPN.
+
+**Требования:** Android 7.0 и новее, ARM64 или ARMv7.
+
+## Обновления и безопасность
+
+Каждая новая сборка проходит автоматические проверки. APK подписывается постоянным сертификатом, а контрольная сумма SHA-256 публикуется вместе с релизом. Стабильные обновления доступны через уведомления приложения; установка требует подтверждения Android.
+
+Для системной защиты от подключения без VPN используйте режим Always-on VPN с блокировкой соединений без VPN. Доступность ресурсов зависит от сети, а фильтрация DNS не блокирует все виды рекламы.
+
+## Лицензия
+
+GPL-3.0. Обязательные сведения об авторстве и лицензиях сторонних компонентов сохраняются. Предоставление соответствующего исходного кода для распространяемых сборок необходимо согласно условиям лицензии.
+
+---
+
+<div align="center">
+
+**MiniRoute** · [Релизы](https://github.com/alfabetatester/MiniRoute-Releases/releases) · [Telegram](https://t.me/alphabetatester)
+
+</div>
