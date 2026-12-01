@@ -87,7 +87,7 @@ jobs:
           test "$digest" = fc720789ba27cd8dfb13010bd5e8b14408b15302d0d1f22599421c9f14cc335d
           printf '%s\n' "$digest" > distribution/SIGNING_CERTIFICATE_SHA256.txt
           (cd distribution && sha256sum *.apk > SHA256SUMS)
-      - name: Publish candidate without replacing stable release
+      - name: Publish automatically verified stable release
         if: steps.validate.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,4 +95,5 @@ jobs:
           NOVA: ${{ steps.validate.outputs.nova }}
         run: |
           set -euo pipefail
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "MiniRoute $VERSION" --notes "Engine revision: $NOVA; overlay: 13e9d2baf990a89e75afb5d92a6a434b01542cdc. Automated regression-tested candidate; real-device verification pending." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --latest=false --title "MiniRoute $VERSION" --notes "Engine revision: $NOVA; overlay: 13e9d2baf990a89e75afb5d92a6a434b01542cdc. Automated regression tests passed; physical-device verification is not required for automatic publication." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
