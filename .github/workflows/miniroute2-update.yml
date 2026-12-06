@@ -1,0 +1,73 @@
+name: Publish MiniRoute2 update notice
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing public MiniRoute2 preview tag
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: miniroute2-update-index
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease && startsWith(github.event.release.tag_name, 'miniroute2-v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPDATE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Verify the public release and update its index
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$UPDATE_TAG" =~ ^miniroute2-v[0-9]{1,3}\.[0-9]{1,3}(\.[0-9]{1,3})?-preview$ ]]
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            sdkmanager 'build-tools;35.0.0'
+          fi
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess, tempfile
+          from pathlib import Path
+          repo=os.environ["GITHUB_REPOSITORY"]
+          assert repo=="alfabetatester/MiniRoute-Releases"
+          tag=os.environ["UPDATE_TAG"]
+          version=tag.removeprefix("miniroute2-v")
+          apk_name="MiniRoute2-v"+version.removesuffix("-preview")+"-Preview.apk"
+          endpoint="repos/"+repo+"/contents/miniroute2-update.properties"
+          env={**os.environ,"LC_ALL":"C"}
+          def run(*a, **kw):
+              return subprocess.check_output(a, text=True, env=env, **kw)
+          info=json.loads(run("gh","release","view",tag,"-R",repo,
+                              "--json","isDraft,isPrerelease,assets"))
+          assert not info["isDraft"] and info["isPrerelease"]
+          assert any(x["name"]==apk_name and x["size"]>0 for x in info["assets"])
+          sdk=Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0"
+          with tempfile.TemporaryDirectory() as d:
+              apk=str(Path(d)/apk_name)
+              run("gh","release","download",tag,"-R",repo,"--pattern",apk_name,"--output",apk)
+              cert=run(str(sdk/"apksigner"),"verify","--print-certs",apk)
+              ids=re.findall(r"^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})$",cert,re.M)
+              assert ids==["f26ac4978f163eec6d6af443ae1233856e2f2e26ecfb304553559553c47255a2"]
+              manifest=run(str(sdk/"aapt2"),"dump","badging",apk)
+              m=re.search(r"^package: name='test\.alphabetatester\.miniroute\.masque' versionCode='([1-9][0-9]{0,8})' versionName='([^']+)'",manifest,re.M)
+              assert m and m[2]==version
+              code=int(m[1])
+          item=json.loads(run("gh","api",endpoint+"?ref=main"))
+          before=base64.b64decode(item["content"]).decode()
+          old=re.search(r"^versionCode=([1-9][0-9]{0,8})$",before,re.M)
+          assert old, "Existing index must declare the installed track version"
+          if code <= int(old[1]):
+              print("Current index already points to this version or newer")
+          else:
+              body=f"schema=1\nversionCode={code}\nversionName={version}\nvisibility=public\n"
+              args=["gh","api","--method","PUT",endpoint,"-f","branch=main",
+                    "-f",f"message=Publish MiniRoute2 {version} update notice",
+                    "-f","sha="+item["sha"],"-f","content="+base64.b64encode(body.encode()).decode()]
+              run(*args)
+              print(f"Published update notice for {version} ({code})")
+          PY
