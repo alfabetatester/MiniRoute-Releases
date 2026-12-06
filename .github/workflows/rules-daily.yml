@@ -2,8 +2,8 @@ name: Prepare centralized DNS rules
 'on':
   workflow_dispatch:
   schedule:
-    # Start at 23:10 Krasnoyarsk (UTC+7) so clients have a validated snapshot at midnight.
-    - cron: '10 16 * * *'
+    # Start 30 minutes ahead of the next 3-hour client window in Krasnoyarsk (UTC+7).
+    - cron: '30 1,4,7,10,13,16,19,22 * * *'
   push:
     branches: [main]
     paths:
@@ -29,11 +29,31 @@ jobs:
         run: |
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert all(d[k].strip() for k in ("blocks","rewrites","smartRewrites")); assert d["direct"]["whitelist_domains"].strip(); assert len(d["sources"]) == 5' "${RUNNER_TEMP}/miniroute-rules.json"
           sha256sum "${RUNNER_TEMP}/miniroute-rules.json"
+      - name: Compare with the last published policy
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          digest="$(python3 -c 'import hashlib,json,sys; p=json.load(open(sys.argv[1])); p.pop("updatedAt"); print(hashlib.sha256(json.dumps(p,sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()).hexdigest())' "$RUNNER_TEMP/miniroute-rules.json")"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/policy.sha256"
+          latest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 30 --json tagName,isDraft --jq '[.[] | select((.isDraft|not) and (.tagName|test("^rules-[0-9]+$"))) | .tagName] | sort | last // ""')"
+          if [[ -n "$latest" ]] && gh release view "$latest" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq 'policy.sha256'; then
+            gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern 'policy.sha256' --output "$RUNNER_TEMP/previous-policy.sha256"
+            if cmp -s "$RUNNER_TEMP/policy.sha256" "$RUNNER_TEMP/previous-policy.sha256"; then
+              echo 'Policy unchanged; no new signed release needed.'
+              echo 'changed=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
+        if: steps.policy.outputs.changed == 'true'
         with:
           go-version: "1.25.0"
           cache: false
       - name: Validate with production Go parser when authorized
+        if: steps.policy.outputs.changed == 'true'
         env:
           VALIDATOR_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
         run: |
@@ -50,6 +70,7 @@ jobs:
           go run ./cmd/bundlecheck "$RUNNER_TEMP/miniroute-rules.json"
           touch "$RUNNER_TEMP/native-validated"
       - name: Sign validated snapshot locally
+        if: steps.policy.outputs.changed == 'true'
         env:
           RULES_SIGNING_KEY: ${{ secrets.MINIROUTE_RULES_SIGNING_KEY }}
         run: |
@@ -70,12 +91,14 @@ jobs:
           python3 rules-tools/sign_snapshot.py "$RUNNER_TEMP/miniroute-rules.json" "$key" "$RUNNER_TEMP/signed-rules"
           openssl pkeyutl -verify -rawin -pubin -inkey rules-tools/rules-public.pem -in "$RUNNER_TEMP/signed-rules/manifest.json" -sigfile "$RUNNER_TEMP/signed-rules/manifest.sig"
       - name: Publish immutable signed snapshot
+        if: steps.policy.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/signed-rules"
+          cp "$RUNNER_TEMP/policy.sha256" ./policy.sha256
           version="$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')"
           tag="rules-$version"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DNS rules $version" --prerelease --latest=false --draft --notes "Validated signed DNS policy snapshot." manifest.json manifest.sig rules-*.json
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DNS rules $version" --prerelease --latest=false --draft --notes "Validated signed DNS policy snapshot." manifest.json manifest.sig rules-*.json policy.sha256
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
