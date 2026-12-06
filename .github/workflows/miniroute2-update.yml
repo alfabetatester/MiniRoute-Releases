@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing public MiniRoute2 preview tag
+        description: Existing public MiniRoute2 release tag
         required: true
         type: string
 permissions:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease && startsWith(github.event.release.tag_name, 'miniroute2-v'))
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'miniroute2-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$UPDATE_TAG" =~ ^miniroute2-v[0-9]{1,3}\.[0-9]{1,3}(\.[0-9]{1,3})?-preview$ ]]
+          [[ "$UPDATE_TAG" =~ ^miniroute2-v[0-9]{1,3}\.[0-9]{1,3}(\.[0-9]{1,3})?(-preview)?$ ]]
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
             sdkmanager 'build-tools;35.0.0'
           fi
@@ -37,14 +37,17 @@ jobs:
           assert repo=="alfabetatester/MiniRoute-Releases"
           tag=os.environ["UPDATE_TAG"]
           version=tag.removeprefix("miniroute2-v")
-          apk_name="MiniRoute2-v"+version.removesuffix("-preview")+"-Preview.apk"
-          endpoint="repos/"+repo+"/contents/miniroute2-update.properties"
+          preview=version.endswith("-preview")
+          apk_name="MiniRoute2-v"+version.removesuffix("-preview")+("-Preview.apk" if preview else ".apk")
           env={**os.environ,"LC_ALL":"C"}
           def run(*a, **kw):
               return subprocess.check_output(a, text=True, env=env, **kw)
           info=json.loads(run("gh","release","view",tag,"-R",repo,
                               "--json","isDraft,isPrerelease,assets"))
-          assert not info["isDraft"] and info["isPrerelease"]
+          assert not info["isDraft"] and info["isPrerelease"]==preview
+          if not preview:
+              legacy=json.loads(run("gh","api","repos/"+repo+"/releases/latest"))
+              assert not legacy["tag_name"].startswith("miniroute2-"), "MiniRoute2 must not replace the legacy Latest release"
           assert any(x["name"]==apk_name and x["size"]>0 for x in info["assets"])
           sdk=Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0"
           with tempfile.TemporaryDirectory() as d:
@@ -57,17 +60,30 @@ jobs:
               m=re.search(r"^package: name='test\.alphabetatester\.miniroute\.masque' versionCode='([1-9][0-9]{0,8})' versionName='([^']+)'",manifest,re.M)
               assert m and m[2]==version
               code=int(m[1])
-          item=json.loads(run("gh","api",endpoint+"?ref=main"))
-          before=base64.b64decode(item["content"]).decode()
-          old=re.search(r"^versionCode=([1-9][0-9]{0,8})$",before,re.M)
-          assert old, "Existing index must declare the installed track version"
-          if code <= int(old[1]):
-              print("Current index already points to this version or newer")
-          else:
+          def advance(filename):
+              endpoint="repos/"+repo+"/contents/"+filename
+              sha=None
+              try:
+                  item=json.loads(run("gh","api",endpoint+"?ref=main",stderr=subprocess.PIPE))
+              except subprocess.CalledProcessError as e:
+                  if filename!="miniroute2-stable.properties" or "HTTP 404" not in e.stderr:
+                      raise
+              else:
+                  sha=item["sha"]
+                  before=base64.b64decode(item["content"]).decode()
+                  old=re.search(r"^versionCode=([1-9][0-9]{0,8})$",before,re.M)
+                  assert old, "Existing index must declare the installed track version"
+                  if code <= int(old[1]):
+                      print(f"{filename} already points to this version or newer")
+                      return
               body=f"schema=1\nversionCode={code}\nversionName={version}\nvisibility=public\n"
               args=["gh","api","--method","PUT",endpoint,"-f","branch=main",
-                    "-f",f"message=Publish MiniRoute2 {version} update notice",
-                    "-f","sha="+item["sha"],"-f","content="+base64.b64encode(body.encode()).decode()]
+                    "-f",f"message=Publish MiniRoute2 {version} to {filename}",
+                    "-f","content="+base64.b64encode(body.encode()).decode()]
+              if sha: args+=["-f","sha="+sha]
               run(*args)
-              print(f"Published update notice for {version} ({code})")
+              print(f"Published {version} ({code}) to {filename}")
+          if not preview:
+              advance("miniroute2-stable.properties")
+          advance("miniroute2-update.properties")
           PY
