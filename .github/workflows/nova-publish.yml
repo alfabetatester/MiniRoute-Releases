@@ -37,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           SOURCE_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
-          EXPECTED_PREVIEW: ${{ github.event.workflow_run.event == 'workflow_run' }}
+          EXPECTED_PREVIEW: ${{ github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           cd candidate

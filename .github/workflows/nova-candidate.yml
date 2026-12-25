@@ -31,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
-          PREVIEW: ${{ github.event_name == 'workflow_run' }}
+          PREVIEW: ${{ github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           branch="$(gh api repos/confeden/Nova-Android --jq .default_branch)"
