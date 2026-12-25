@@ -292,6 +292,8 @@ class CloudflareOnlyPolicyTest {
         val ok = "[Peer]\\nPublicKey = $key\\nEndpoint = 162.159.192.1:2408"
         assertTrue(CloudflareOnlyPolicy.trustedWireGuardConfig(ok))
         assertTrue(CloudflareOnlyPolicy.allowedStoredProfile("wireguard", "162.159.192.1", false, true, "warp-generated", ok))
+        val v6 = ok.replace("162.159.192.1:2408", "[2606:4700:d0::1]:2408")
+        assertTrue(CloudflareOnlyPolicy.allowedStoredProfile("wireguard", "2606:4700:d0::1", false, true, "warp-generated", v6))
         assertFalse(CloudflareOnlyPolicy.allowedStoredProfile("wireguard", "162.159.192.1", false, true, "user-imported", ok))
         assertFalse(CloudflareOnlyPolicy.allowedStoredProfile("wireguard", "162.159.192.1", true, false, "bundled-seed", ok))
         assertFalse(CloudflareOnlyPolicy.trustedWireGuardConfig(ok.replace(key, "evil")))
@@ -310,6 +312,9 @@ change(ROOT/"app/src/main/AndroidManifest.xml", manifest)
 change(SRC/"NovaVpnService.kt", service)
 change(SRC/"ClientData.kt", client)
 change(SRC/"WarpClient.kt", warp_client)
+change(SRC/"WarpGeneratedStore.kt", lambda s: replace(s, 'appendLine("Endpoint = ${profile.host}:${profile.port}")',
+    'val endpointHost = if (profile.host.contains(\':\') && !profile.host.startsWith("[")) "[${profile.host}]" else profile.host\n            appendLine("Endpoint = $endpointHost:${profile.port}")'))
+
 change(SRC/"NovaList.kt", node_list)
 change(SRC/"ProtonProfileManager.kt", lambda s: guard(s, "ensureProfiles", "return false"))
 change(SRC/"ProtonNodeFeed.kt", lambda s: guard(s, "refreshIfStale", "return"))
