@@ -404,8 +404,8 @@ def service(s):
         '        val generationId = connectGeneration.incrementAndGet()\n        cancelPersonalBootstrap()\n        lastStoppedStateCleanupAtMs')
     s = replace(s, '        connectGeneration.incrementAndGet()\n        clearPreparedTransportState()',
         '        connectGeneration.incrementAndGet()\n        cancelPersonalBootstrap()\n        clearPreparedTransportState()')
-    s = replace(s, '    override fun onDestroy() {\n        autoChainHold = false',
-        '    override fun onDestroy() {\n        cancelPersonalBootstrap()\n        autoChainHold = false')
+    s = replace(s, '    override fun onDestroy() {',
+        '    override fun onDestroy() {\n        cancelPersonalBootstrap()')
     s = replace(s, '    private fun resolveWarpConfigForServiceStart(\n', '''    private fun cancelPersonalBootstrap() {
         runCatching { Nova.cancelIsolatedWarpRegister() }
         personalBootstrapDiscard.release()
