@@ -1,0 +1,89 @@
+name: Android emulator environment preflight (no source or publish)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-runtime-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  emulator-environment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check official Android SDK emulator and KVM; no source checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d "$RUNNER_TEMP/mr-emulator-preflight.XXXXXX")
+          export ANDROID_AVD_HOME="$tmp/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1); fi
+          [[ -x "$sdkmanager" ]]
+          avdmanager="$(dirname "$sdkmanager")/avdmanager"
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          emu=0
+          cleanup() { if ((emu>0)); then "$ADB" emu kill >/dev/null 2>&1 || true; kill "$emu" >/dev/null 2>&1 || true; fi; rm -rf "$tmp"; }
+          trap cleanup EXIT
+          # No private checkout, application, profile, tokens, or credential logs.
+          (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) > "$tmp/licenses.log" 2>&1
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platform-tools' 'emulator' > "$tmp/sdk.log" 2>&1 || { echo 'SDK installation failed'; exit 1; }
+          for exe in "$ADB" "$emulator" "$avdmanager"; do [[ -x "$exe" ]] || { echo 'SDK executable missing'; exit 1; }; done
+          "$ADB" version | head -n 2
+          grep -E '^Pkg\.Revision=' "$ANDROID_HOME/emulator/source.properties" || true
+          file -b "$emulator"
+          # Only known SDK ELF binaries, and only public shared-library names.
+          diagnose() {
+            local log="$1"
+            python3 - "$log" <<'PY'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text(errors='replace')[-100000:]
+          for lib in sorted(set(re.findall(r'\b(lib[A-Za-z0-9_+.-]+\.so(?:\.[0-9]+)*)\s*(?:: cannot open shared object file|=> not found)',s))):
+              print('missing-library:',lib)
+          for tag,pattern in [('loader-version',r'GLIBC(?:XX)?_[0-9.]+.*not found'),('exec-format',r'Exec format error'),('missing-executable',r'No such file or directory'),('permission',r'Permission denied'),('qt',r'Qt platform plugin'),('kvm',r'(?i)KVM.{0,60}(?:error|failed|not available)'),('graphics',r'(?i)(?:OpenGL|Vulkan|SwiftShader).{0,80}(?:failed|error|not found)')]:
+              if re.search(pattern,s): print('runtime-category:',tag)
+          PY
+          }
+          loader_info() {
+            local bin
+            for bin in "$emulator" "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless"; do
+              [[ -f "$bin" ]] || continue
+              echo "SDK binary $(basename "$bin")"
+              LC_ALL=C ldd "$bin" > "$tmp/ldd.log" 2>&1 || true
+              diagnose "$tmp/ldd.log"
+            done
+          }
+          code=0; "$emulator" -version > "$tmp/version.log" 2>&1 || code=$?
+          if ((code!=0)); then
+            echo "SDK emulator version exit=$code"; sed -E "s|$HOME|<home>|g;s|$RUNNER_TEMP|<temp>|g" "$tmp/version.log" | tail -n 25; diagnose "$tmp/version.log"; loader_info
+            # Common official Ubuntu packages only, no arbitrary names from logs.
+            # Install host runtime deps only if the official binary failed.
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libegl1 libglx0 libx11-6 libx11-xcb1 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-cursor0 libnss3 libasound2t64 libdbus-1-3 libfontconfig1 libvulkan1 mesa-vulkan-drivers
+            code=0; "$emulator" -version > "$tmp/version.log" 2>&1 || code=$?
+            if ((code!=0)); then echo "SDK emulator after runtime dependencies exit=$code"; sed -E "s|$HOME|<home>|g;s|$RUNNER_TEMP|<temp>|g" "$tmp/version.log" | tail -n 25; diagnose "$tmp/version.log"; loader_info; exit 1; fi
+            echo 'Emulator version fixed by Ubuntu runtime dependencies.'
+          fi
+          grep -E '^Android emulator version [0-9.]+' "$tmp/version.log" | head -n 1 || true
+          [[ -c /dev/kvm ]] || { echo 'KVM device unavailable'; exit 1; }
+          sudo chmod 666 /dev/kvm
+          "$emulator" -accel-check > "$tmp/accel.log" 2>&1 || { diagnose "$tmp/accel.log"; echo 'KVM acceleration unavailable'; exit 1; }
+          echo 'SDK emulator version and acceleration passed.'
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'system-images;android-35;google_apis;x86_64' > "$tmp/image.log" 2>&1 || { echo 'API 35 image installation failed'; exit 1; }
+          printf 'no\n' | "$avdmanager" create avd --force -n miniroute_ci -k 'system-images;android-35;google_apis;x86_64' > "$tmp/avd.log" 2>&1 || { diagnose "$tmp/avd.log"; echo 'AVD creation failed'; exit 1; }
+          "$emulator" -list-avds | grep -Fx miniroute_ci || { echo 'AVD not visible to emulator'; exit 1; }
+          "$emulator" -avd miniroute_ci -no-window -no-audio -no-snapshot -wipe-data -gpu swiftshader_indirect -netdelay none -netspeed full > "$tmp/boot.log" 2>&1 &
+          emu=$!
+          if ! timeout 240 "$ADB" wait-for-device > "$tmp/adb-wait.log" 2>&1; then diagnose "$tmp/boot.log"; diagnose "$tmp/adb-wait.log"; echo 'ADB wait failed'; exit 1; fi
+          for i in {1..120}; do
+            [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] || { diagnose "$tmp/boot.log"; echo 'Android boot timed out'; exit 1; }
+          "$ADB" shell cmd connectivity airplane-mode enable >/dev/null
+          "$ADB" shell svc wifi disable >/dev/null
+          "$ADB" shell svc data disable >/dev/null
+          echo 'API35 x86_64 guest boot and offline control passed; no app installed.'
