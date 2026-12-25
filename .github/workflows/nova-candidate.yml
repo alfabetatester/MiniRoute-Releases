@@ -7,7 +7,7 @@ name: Nova candidate regression build
     branches: [main]
   push:
     branches: [main]
-    paths: ['.github/workflows/nova-candidate.yml', 'smartdns-tools/cloudflare_only.py']
+    paths: ['.github/workflows/nova-candidate.yml', 'smartdns-tools/cloudflare_only.py', 'smartdns-tools/personal_identity.py']
   schedule:
     - cron: '15 17 * * *'
 permissions:
@@ -82,7 +82,7 @@ jobs:
           if [[ "$PREVIEW" == true ]]; then needed=true; fi
           echo "preview=$PREVIEW" >> "$GITHUB_OUTPUT"
           echo "MiniRoute source: $source; candidate needed: $needed; preview: $PREVIEW"
-          minor="$(python3 -c 'import json,re; print(max([35]+[int(m[1]) for l in open("/tmp/releases.jsonl") if (m:=re.fullmatch(r"v1\.([0-9]+)",json.loads(l)[0]))])+1)')"
+          minor="$(python3 -c 'import json,re; print(max([35]+[int(m[1]) for l in open("/tmp/releases.jsonl") if (m:=re.fullmatch(r"v1\.([0-9]+)(?:-preview-[0-9]+)?",json.loads(l)[0]))])+1)')"
           echo "version=1.$minor" >> "$GITHUB_OUTPUT"
           echo "code=$((171+minor-35))" >> "$GITHUB_OUTPUT"
           echo "needed=$needed" >> "$GITHUB_OUTPUT"
@@ -155,6 +155,7 @@ jobs:
       if: needs.discover.outputs.preview == 'true'
       run: |
         python3 preview-tools/smartdns-tools/cloudflare_only.py backend
+        python3 preview-tools/smartdns-tools/personal_identity.py backend
         printf 'cloudflare-only-v1\n' > "$RUNNER_TEMP/cloudflare-only.txt"
     - name: Migrate backend namespaces and native bindings to MiniRoute
       run: python3 miniroute/tools/miniroute/rename_backend.py backend
