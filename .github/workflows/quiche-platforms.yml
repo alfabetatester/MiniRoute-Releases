@@ -1,17 +1,25 @@
 name: MiniRoute 2.0 internal platform verification (no publish)
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Test both platforms or retry only one
+        required: true
+        default: both
+        type: choice
+        options: [both, android, windows]
   push:
     branches: [main]
     paths: ['.github/workflows/quiche-platforms.yml']
 permissions:
   contents: read
 concurrency:
-  group: miniroute2-private-platform-check
+  group: miniroute2-private-platform-check-${{ (github.event_name == 'workflow_dispatch' && inputs.platform) || (contains(github.event.head_commit.message, '[windows-only]') && 'windows') || (contains(github.event.head_commit.message, '[android-only]') && 'android') || 'both' }}
   cancel-in-progress: false
 
 jobs:
   android:
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'android')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[windows-only]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -19,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '35c5fda69e8f43dff26b8d86efec8a5d05047c1c'
+          ref: 'c1ded3d1b0fca10ef5097bfede4ef34bc5775063'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -63,6 +71,7 @@ jobs:
           rm -f "$RUNNER_TEMP/miniroute-android-sdk.log"
 
   windows:
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'windows')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[android-only]')) }}
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -70,7 +79,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '35c5fda69e8f43dff26b8d86efec8a5d05047c1c'
+          ref: 'c1ded3d1b0fca10ef5097bfede4ef34bc5775063'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
