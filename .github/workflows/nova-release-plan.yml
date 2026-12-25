@@ -36,8 +36,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
         run: |
           set -euo pipefail
+          test -n "$SOURCE_TOKEN"
+          export CURRENT_SOURCE="$(GH_TOKEN="$SOURCE_TOKEN" gh api repos/alfabetatester/MiniRoute/git/ref/heads/main --jq .object.sha)"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > tags.txt
           python3 - <<'PY'
           import json, os, re
@@ -45,7 +48,8 @@ jobs:
           nova = Path('candidate/nova-revision.txt').read_text().strip()
           source = Path('candidate/miniroute-revision.txt').read_text().strip()
           assert re.fullmatch(r'[0-9a-f]{40}', nova)
-          assert source == '13e9d2baf990a89e75afb5d92a6a434b01542cdc'
+          assert re.fullmatch(r'[0-9a-f]{40}', source)
+          assert source == os.environ['CURRENT_SOURCE'], 'Source changed; candidate must be rebuilt'
           assert Path('candidate/run-id.txt').read_text().strip() == os.environ['RUN_ID']
           versions = [int(m[1]) for tag in Path('tags.txt').read_text().splitlines() if (m := re.fullmatch(r'v1\.([0-9]+)', tag))]
           minor = max([35] + versions) + 1
