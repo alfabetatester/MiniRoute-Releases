@@ -182,6 +182,14 @@ jobs:
         \nyes | \"${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager\" \\\n  --sdk_root=\"${SDK_ROOT}\" --licenses >/dev/null || test \"${PIPESTATUS[1]}\"\
         \ -eq 0\n\"${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager\" \\\n  --sdk_root=\"${SDK_ROOT}\" \\\n  'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'\
         \ 'ndk;27.2.12479018'\n"
+    - name: Resolve pinned Gradle plugins before native build
+      working-directory: backend
+      run: |
+        chmod +x gradlew
+        ./gradlew help --no-daemon --no-configuration-cache --stacktrace || {
+          sleep 20
+          ./gradlew help --no-daemon --no-configuration-cache --stacktrace
+        }
     - name: Install Go toolchain
       uses: actions/setup-go@v5
       with:
@@ -289,7 +297,7 @@ jobs:
         \ \\\n  --tests 'com.example.miniroute.RegionVocabularyTest' \\\n  --tests 'com.example.miniroute.ConnectionSelectorPolicyTest' \\\n  --tests 'com.example.miniroute.MasqueStartPolicyTest'\
         \ \\\n  --tests 'com.example.miniroute.TunnelStallDetectorTest' \\\n  --tests 'com.example.miniroute.ProfileRotationTest' \\\n  --tests 'com.example.miniroute.ProtonPortFallbackTest'\
         \ \\\n  --tests 'com.example.miniroute.ProtonRetryHintsTest' \\\n  --tests 'com.example.miniroute.NetworkI1MemoryTest' \\\n  --tests 'com.example.miniroute.SkyUiStateTest'\
-        \ \\\n    --tests 'com.example.miniroute.SkyThemeModeTest' \\\n    --tests 'com.example.miniroute.MiniRouteNotificationPaletteTest' --tests 'com.example.miniroute.CloudflareOnlyPolicyTest'\n\n"
+        \ \\\n    --tests 'com.example.miniroute.SkyThemeModeTest' \\\n    --tests 'com.example.miniroute.MiniRouteNotificationPaletteTest' --tests 'com.example.miniroute.CloudflareOnlyPolicyTest' --tests 'com.example.miniroute.PersonalIdentityPolicyTest'\n\n"
     - name: Record automatic-selection verification scope and executed results
       run: "python3 miniroute/tools/miniroute/verify_autoselection.py backend \\\n  --commit \"$GITHUB_SHA\" --output backend/autoselection-verification.md\n"
     - name: Assemble selected Android build variant
