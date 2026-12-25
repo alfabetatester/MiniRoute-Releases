@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '941ab71e44fb9fd0274fb25f1ee7a2eb2ee0c34c'
+          ref: 'f3651dbd617b12b05e277d4a0fca7febc4379b71'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -79,7 +79,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '941ab71e44fb9fd0274fb25f1ee7a2eb2ee0c34c'
+          ref: 'f3651dbd617b12b05e277d4a0fca7febc4379b71'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
