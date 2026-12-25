@@ -285,9 +285,11 @@ class CloudflareOnlyPolicyTest {
 }
 '''.replace("__PEER__", key))
 
-change(ROOT/"app/src/main/AndroidManifest.xml", lambda s: replace(s,
-    '<service\n            android:name="org.torproject.jni.TorService"\n            android:process=":vpn"\n            android:exported="false" />',
-    '<service android:name="org.torproject.jni.TorService" tools:node="remove" />'))
+def manifest(s):
+    out, n = re.subn(r'<service\b(?=[^>]*android:name="org\.torproject\.jni\.TorService")[^>]*/>', '<service android:name="org.torproject.jni.TorService" tools:node="remove" />', s)
+    assert n == 1, "Tor service declaration changed"
+    return out
+change(ROOT/"app/src/main/AndroidManifest.xml", manifest)
 change(SRC/"NovaVpnService.kt", service)
 change(SRC/"ClientData.kt", client)
 change(SRC/"WarpClient.kt", warp_client)

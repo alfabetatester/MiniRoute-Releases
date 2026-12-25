@@ -141,20 +141,6 @@ jobs:
       uses: gradle/actions/setup-gradle@v4
       with:
         cache-disabled: true
-    - name: Free unused hosted-runner toolchains for emulator images
-      shell: bash
-      run: "set -euo pipefail\n# This job installs its own NDK. None of these hosted-image SDKs is used.\nsudo rm -rf /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/system-images\
-        \ \\\n  /usr/share/dotnet /usr/local/share/boost /opt/ghc /opt/hostedtoolcache/CodeQL\ndf -h /\n"
-    - name: Install Android command-line tools and SDK
-      shell: bash
-      run: "set -euo pipefail\nSDK_ROOT=\"${RUNNER_TEMP}/android-sdk\"\nmkdir -p \"${SDK_ROOT}/cmdline-tools\"\ncurl --fail --location --retry 3 --silent\
-        \ --show-error \\\n  'https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip' \\\n  -o \"${RUNNER_TEMP}/android-commandline-tools.zip\"\
-        \nunzip -q \"${RUNNER_TEMP}/android-commandline-tools.zip\" -d \"${SDK_ROOT}/cmdline-tools\"\nmv \"${SDK_ROOT}/cmdline-tools/cmdline-tools\" \"\
-        ${SDK_ROOT}/cmdline-tools/latest\"\necho \"ANDROID_HOME=${SDK_ROOT}\" >> \"${GITHUB_ENV}\"\necho \"ANDROID_SDK_ROOT=${SDK_ROOT}\" >> \"${GITHUB_ENV}\"\
-        \necho \"ANDROID_NDK_HOME=${SDK_ROOT}/ndk/27.2.12479018\" >> \"${GITHUB_ENV}\"\necho \"${SDK_ROOT}/cmdline-tools/latest/bin\" >> \"${GITHUB_PATH}\"\
-        \nyes | \"${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager\" \\\n  --sdk_root=\"${SDK_ROOT}\" --licenses >/dev/null || test \"${PIPESTATUS[1]}\"\
-        \ -eq 0\n\"${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager\" \\\n  --sdk_root=\"${SDK_ROOT}\" \\\n  'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'\
-        \ 'ndk;27.2.12479018'\n"
     - name: Apply MiniRoute RU DIRECT defaults
       run: python3 miniroute/tools/miniroute/enable_ru_direct.py backend
     - name: Integrate MiniRoute DNS
@@ -181,6 +167,20 @@ jobs:
         printf '{"versionName":"%s","versionCode":%s}\n' '${{ needs.discover.outputs.version }}' '${{ needs.discover.outputs.code }}' > miniroute/version.json
     - name: Set independently versioned MiniRoute packaging
       run: python3 miniroute/tools/miniroute/configure_release.py backend miniroute/version.json
+    - name: Free unused hosted-runner toolchains for emulator images
+      shell: bash
+      run: "set -euo pipefail\n# This job installs its own NDK. None of these hosted-image SDKs is used.\nsudo rm -rf /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/system-images\
+        \ \\\n  /usr/share/dotnet /usr/local/share/boost /opt/ghc /opt/hostedtoolcache/CodeQL\ndf -h /\n"
+    - name: Install Android command-line tools and SDK
+      shell: bash
+      run: "set -euo pipefail\nSDK_ROOT=\"${RUNNER_TEMP}/android-sdk\"\nmkdir -p \"${SDK_ROOT}/cmdline-tools\"\ncurl --fail --location --retry 3 --silent\
+        \ --show-error \\\n  'https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip' \\\n  -o \"${RUNNER_TEMP}/android-commandline-tools.zip\"\
+        \nunzip -q \"${RUNNER_TEMP}/android-commandline-tools.zip\" -d \"${SDK_ROOT}/cmdline-tools\"\nmv \"${SDK_ROOT}/cmdline-tools/cmdline-tools\" \"\
+        ${SDK_ROOT}/cmdline-tools/latest\"\necho \"ANDROID_HOME=${SDK_ROOT}\" >> \"${GITHUB_ENV}\"\necho \"ANDROID_SDK_ROOT=${SDK_ROOT}\" >> \"${GITHUB_ENV}\"\
+        \necho \"ANDROID_NDK_HOME=${SDK_ROOT}/ndk/27.2.12479018\" >> \"${GITHUB_ENV}\"\necho \"${SDK_ROOT}/cmdline-tools/latest/bin\" >> \"${GITHUB_PATH}\"\
+        \nyes | \"${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager\" \\\n  --sdk_root=\"${SDK_ROOT}\" --licenses >/dev/null || test \"${PIPESTATUS[1]}\"\
+        \ -eq 0\n\"${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager\" \\\n  --sdk_root=\"${SDK_ROOT}\" \\\n  'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'\
+        \ 'ndk;27.2.12479018'\n"
     - name: Install Go toolchain
       uses: actions/setup-go@v5
       with:
