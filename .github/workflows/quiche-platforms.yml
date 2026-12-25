@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 'cc4fdb2e70db36fb8bb3c98330ebdf4a0a64d0cf'
+          ref: '3b5348f14210c04e578d1200be3cd482b108f499'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -36,6 +36,7 @@ jobs:
             miniroute-enrollment
             miniroute-policy-core
             miniroute-direct-prototype
+            miniroute-update-core
             miniroute-android2
             miniroute-ci
       - name: Install pinned Rust toolchain
@@ -99,7 +100,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 'cc4fdb2e70db36fb8bb3c98330ebdf4a0a64d0cf'
+          ref: '3b5348f14210c04e578d1200be3cd482b108f499'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -108,6 +109,7 @@ jobs:
             miniroute-enrollment
             miniroute-policy-core
             miniroute-direct-prototype
+            miniroute-update-core
             miniroute-windows2
             miniroute-ci
       - name: Install pinned Rust toolchain
