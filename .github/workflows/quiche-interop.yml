@@ -1,0 +1,57 @@
+name: MiniRoute Rust MASQUE interoperability (no release)
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-interop.yml']
+  workflow_dispatch:
+    inputs:
+      one_disposable_enrollment:
+        description: Explicitly authorize one new temporary Cloudflare device for this run
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: quiche-interop
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout only private Rust prototype at verified commit
+        uses: actions/checkout@v4
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: f58858ae249d4ddd22518af528f58fdefe17f970
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          sparse-checkout: rust-core
+          persist-credentials: false
+          path: private-prototype
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.91.1 --profile minimal
+      - name: Verify local authenticated protocol without contacting Cloudflare
+        working-directory: private-prototype/rust-core
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          if ! cargo +1.91.1 test --locked --all-targets > "$RUNNER_TEMP/rust-quiche-tests.log" 2>&1; then
+            echo "Rust test build failed; private source diagnostics withheld."
+            grep -E '^error(\[[A-Z0-9]+\])?:' "$RUNNER_TEMP/rust-quiche-tests.log" | sed -E 's/:.*//' | sort -u || true
+            exit 1
+          fi
+          grep -E '^test result: ok\.' "$RUNNER_TEMP/rust-quiche-tests.log"
+          if ! cargo +1.91.1 build --locked --bin masque-probe > "$RUNNER_TEMP/rust-quiche-build.log" 2>&1; then
+            echo "Private probe build failed; no live enrollment attempted."
+            exit 1
+          fi
+          echo "Private Rust/quiche probe compiled. No APK/release operations."
+      - name: One authorized disposable Cloudflare interoperability test
+        if: ${{ github.run_attempt == 1 && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[one-disposable-device]')) || (github.event_name == 'workflow_dispatch' && inputs.one_disposable_enrollment)) }}
+        working-directory: private-prototype/rust-core
+        run: python3 scripts/one_test_enrollment.py --i-authorize-one-disposable-enrollment --probe target/debug/masque-probe
+      - name: Remove private build logs
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rust-quiche-tests.log" "$RUNNER_TEMP/rust-quiche-build.log"
