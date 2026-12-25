@@ -1,4 +1,5 @@
 name: MiniRoute 2.0 internal platform verification (no publish)
+# Compiler diagnostics expose only allowlisted public dependency symbols and categories.
 on:
   workflow_dispatch:
     inputs:
