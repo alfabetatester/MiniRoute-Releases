@@ -37,13 +37,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           SOURCE_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
-          EXPECTED_PREVIEW: ${{ github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch' }}
+          EXPECTED_PREVIEW: ${{ github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           cd candidate
           test "$(cat run-id.txt)" = "$RUN_ID"
           preview="$(cat preview.txt)"
           test "$preview" = "$EXPECTED_PREVIEW"
+          # Safety hold until the new Cloudflare-only candidate is physically verified.
+          test "$preview" = true
+          test "$(cat cloudflare-only.txt)" = cloudflare-only-v1
           echo "preview=$preview" >> "$GITHUB_OUTPUT"
           if [[ "$preview" == true ]]; then
             rule_tag="$(cat rule-tag.txt)"
@@ -107,8 +110,8 @@ jobs:
           test "$digest" = fc720789ba27cd8dfb13010bd5e8b14408b15302d0d1f22599421c9f14cc335d
           printf '%s\n' "$digest" > distribution/SIGNING_CERTIFICATE_SHA256.txt
           (cd distribution && sha256sum *.apk > SHA256SUMS)
-      - name: Publish automatically verified stable release
-        if: steps.validate.outputs.publish == 'true' && steps.validate.outputs.preview != 'true'
+      - name: Publish automatically verified stable release (held for network verification)
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.validate.outputs.version }}
@@ -130,5 +133,5 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$VERSION-preview-$RUN_ID"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --prerelease --latest=false --title "MiniRoute $VERSION SmartDNS preview" --notes "Test build for physical-device verification. Engine revision: $NOVA; overlay: $SOURCE; signed rules: $RULE_TAG. Stable is unchanged." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --prerelease --latest=false --title "MiniRoute $VERSION Cloudflare-only preview" --notes "Cloudflare WARP and MASQUE only; local SmartDNS/OISD retained. Physical-device verification required. Engine revision: $NOVA; overlay: $SOURCE; signed rules: $RULE_TAG. Stable is unchanged." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

@@ -7,7 +7,7 @@ name: Nova candidate regression build
     branches: [main]
   push:
     branches: [main]
-    paths: ['.github/workflows/nova-candidate.yml']
+    paths: ['.github/workflows/nova-candidate.yml', 'smartdns-tools/cloudflare_only.py']
   schedule:
     - cron: '15 17 * * *'
 permissions:
@@ -17,7 +17,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   discover:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'schedule' && github.event.workflow_run.head_repository.full_name == github.repository)
+    # Preview-only maintenance hold: old scheduled stable builds cannot reintroduce foreign transports.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       revision: ${{ steps.check.outputs.revision }}
@@ -31,11 +32,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
-          PREVIEW: ${{ github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' }}
+          PREVIEW: 'true'
         run: |
           set -euo pipefail
-          branch="$(gh api repos/confeden/Nova-Android --jq .default_branch)"
-          revision="$(gh api "repos/confeden/Nova-Android/commits/$branch" --jq .sha)"
+          # Exact engine already validated on Alex’s Android 1.39.
+          revision="b1959ea0e27d1dcaf20b7b3f1ad581b15a19e465"
           [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
           test -n "$SOURCE_TOKEN"
@@ -158,6 +159,17 @@ jobs:
       run: python3 miniroute/tools/miniroute/enable_ru_direct.py backend
     - name: Integrate MiniRoute DNS
       run: python3 miniroute/tools/miniroute/integrate_dns.py backend
+    - name: Checkout signed-policy verification key and preview tooling
+      if: needs.discover.outputs.preview == 'true'
+      uses: actions/checkout@v4
+      with:
+        path: preview-tools
+        persist-credentials: false
+    - name: Enforce Cloudflare-only transport and resolver policy
+      if: needs.discover.outputs.preview == 'true'
+      run: |
+        python3 preview-tools/smartdns-tools/cloudflare_only.py backend
+        printf 'cloudflare-only-v1\n' > "$RUNNER_TEMP/cloudflare-only.txt"
     - name: Migrate backend namespaces and native bindings to MiniRoute
       run: python3 miniroute/tools/miniroute/rename_backend.py backend
     - name: Install Sky Blue presentation overlay and audit unchanged backend
@@ -193,12 +205,6 @@ jobs:
         go run ./cmd/bundlecheck ../../backend/app/src/main/assets/miniroute-rules.json
 
         '
-    - name: Checkout signed-policy verification key and preview tooling
-      if: needs.discover.outputs.preview == 'true'
-      uses: actions/checkout@v4
-      with:
-        path: preview-tools
-        persist-credentials: false
     - name: Bundle signed SmartDNS preview with OISD Big for offline startup
       if: needs.discover.outputs.preview == 'true'
       env:
@@ -282,7 +288,7 @@ jobs:
         \ \\\n  --tests 'com.example.miniroute.RegionVocabularyTest' \\\n  --tests 'com.example.miniroute.ConnectionSelectorPolicyTest' \\\n  --tests 'com.example.miniroute.MasqueStartPolicyTest'\
         \ \\\n  --tests 'com.example.miniroute.TunnelStallDetectorTest' \\\n  --tests 'com.example.miniroute.ProfileRotationTest' \\\n  --tests 'com.example.miniroute.ProtonPortFallbackTest'\
         \ \\\n  --tests 'com.example.miniroute.ProtonRetryHintsTest' \\\n  --tests 'com.example.miniroute.NetworkI1MemoryTest' \\\n  --tests 'com.example.miniroute.SkyUiStateTest'\
-        \ \\\n    --tests 'com.example.miniroute.SkyThemeModeTest' \\\n    --tests 'com.example.miniroute.MiniRouteNotificationPaletteTest'\n\n"
+        \ \\\n    --tests 'com.example.miniroute.SkyThemeModeTest' \\\n    --tests 'com.example.miniroute.MiniRouteNotificationPaletteTest' --tests 'com.example.miniroute.CloudflareOnlyPolicyTest'\n\n"
     - name: Record automatic-selection verification scope and executed results
       run: "python3 miniroute/tools/miniroute/verify_autoselection.py backend \\\n  --commit \"$GITHUB_SHA\" --output backend/autoselection-verification.md\n"
     - name: Assemble selected Android build variant
@@ -375,7 +381,7 @@ jobs:
         git -C miniroute rev-parse HEAD > candidate-result/miniroute-revision.txt
         printf '%s\n' "$GITHUB_RUN_ID" > candidate-result/run-id.txt
         printf '%s\n' '${{ needs.discover.outputs.preview }}' > candidate-result/preview.txt
-        if [[ '${{ needs.discover.outputs.preview }}' == true ]]; then cp "$RUNNER_TEMP/rule-tag.txt" candidate-result/; fi
+        if [[ '${{ needs.discover.outputs.preview }}' == true ]]; then cp "$RUNNER_TEMP/rule-tag.txt" "$RUNNER_TEMP/cloudflare-only.txt" candidate-result/; fi
     - uses: actions/upload-artifact@v4
       with:
         name: nova-candidate-provenance
