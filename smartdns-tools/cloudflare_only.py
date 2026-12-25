@@ -97,10 +97,12 @@ def service(s):
                 '                        Nova.startMasqueVPNWithSNI(\n                            tunnelFdForEngine(attemptDescriptor),')
     s = replace(s, 'val enabled = ImportedProfileRules.withoutDisabled(all, { it.id }, clientData.disabledImportedProfileIds())',
                 'val enabled = ImportedProfileRules.withoutDisabled(all, { it.id }, clientData.disabledImportedProfileIds())\n'
-                '            .filter { !it.manual && !it.userImported && CloudflareOnlyPolicy.allowedAttempt(it.engine, it.host) }')
+                '            .filter { CloudflareOnlyPolicy.allowedStoredProfile(it.engine, it.host, it.manual, it.userImported, it.endpointSource, it.rawConfig) }')
     s = guard(s, "applyOwnerDnsRoute", 'return listOf("https://cloudflare-dns.com/dns-query|1.1.1.1|1.0.0.1|via=auto")')
     s = replace(s, 'val dnsServers = if (transportMode.preferImportedRawDns && importedInterfaceOverrides.dnsServers.isNotEmpty()) {',
                 'val dnsServers = if (!CloudflareOnlyPolicy.enabled && transportMode.preferImportedRawDns && importedInterfaceOverrides.dnsServers.isNotEmpty()) {')
+    s = replace(s, 'Nova.switchPeerEndpoint(decision.endpoint)',
+                'require(CloudflareOnlyPolicy.trustedEndpoint(decision.endpoint)) { "Cloudflare-only: foreign live endpoint" }\n                    Nova.switchPeerEndpoint(decision.endpoint)')
     # Cached MASQUE identities are Cloudflare enroll results; validate address
     # before any probing/transport. Actual TLS pin is independently enforced below.
     s = replace(s, 'return parseEndpoint(clean).first.removePrefix("[").removeSuffix("]")',
@@ -230,12 +232,24 @@ internal object CloudflareOnlyPolicy {
         return s.substringBeforeLast(':').takeIf { port in 1..65535 }
     }
 
+    fun trustedEndpoint(endpoint: String?): Boolean =
+        endpoint != null && endpointHost(endpoint)?.let(::trustedHost) == true
+
     fun trustedPeer(peer: String?, endpoint: String?): Boolean =
-        peer?.trim() == PEER && endpoint != null && endpointHost(endpoint)?.let(::trustedHost) == true
+        peer?.trim() == PEER && trustedEndpoint(endpoint)
 
     fun allowedAttempt(engine: String, host: String): Boolean =
         engine.lowercase(Locale.US) in setOf("wireguard", "masque") && trustedHost(host) &&
             !(engine.equals("masque", true) && host.trim().startsWith("8."))
+
+    // Generated Cloudflare profiles use userImported=true internally, unlike
+    // manually imported profiles. Their source and actual peer must both pass.
+    fun allowedStoredProfile(engine: String, host: String, manual: Boolean, userImported: Boolean, source: String, rawConfig: String): Boolean {
+        if (manual || !allowedAttempt(engine, host)) return false
+        if (userImported && source != "warp-generated") return false
+        if (engine.equals("wireguard", true)) return trustedWireGuardConfig(rawConfig)
+        return !userImported && engine.equals("masque", true)
+    }
 
     /** Check the serialized native configuration, not just its UI/profile label. */
     fun trustedWireGuardConfig(config: String): Boolean {
@@ -277,6 +291,9 @@ class CloudflareOnlyPolicyTest {
         val key = "__PEER__"
         val ok = "[Peer]\\nPublicKey = $key\\nEndpoint = 162.159.192.1:2408"
         assertTrue(CloudflareOnlyPolicy.trustedWireGuardConfig(ok))
+        assertTrue(CloudflareOnlyPolicy.allowedStoredProfile("wireguard", "162.159.192.1", false, true, "warp-generated", ok))
+        assertFalse(CloudflareOnlyPolicy.allowedStoredProfile("wireguard", "162.159.192.1", false, true, "user-imported", ok))
+        assertFalse(CloudflareOnlyPolicy.allowedStoredProfile("wireguard", "162.159.192.1", true, false, "bundled-seed", ok))
         assertFalse(CloudflareOnlyPolicy.trustedWireGuardConfig(ok.replace(key, "evil")))
         assertFalse(CloudflareOnlyPolicy.trustedWireGuardConfig(ok.replace("162.159.192.1", "1.2.3.4")))
         assertFalse(CloudflareOnlyPolicy.trustedWireGuardConfig(ok + "\\nPublicKey = evil"))

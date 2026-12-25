@@ -14,7 +14,7 @@ permissions:
   contents: read
 concurrency:
   group: nova-candidate
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   discover:
     # Preview-only maintenance hold: old scheduled stable builds cannot reintroduce foreign transports.
