@@ -7,19 +7,19 @@ on:
         required: true
         default: both
         type: choice
-        options: [both, android, windows]
+        options: [both, android, windows, android-fixture]
   push:
     branches: [main]
     paths: ['.github/workflows/quiche-platforms.yml']
 permissions:
   contents: read
 concurrency:
-  group: miniroute2-private-platform-check-${{ (github.event_name == 'workflow_dispatch' && inputs.platform) || (contains(github.event.head_commit.message, '[windows-only]') && 'windows') || (contains(github.event.head_commit.message, '[android-only]') && 'android') || 'both' }}
+  group: miniroute2-private-platform-check-${{ (github.event_name == 'workflow_dispatch' && inputs.platform) || (contains(github.event.head_commit.message, '[windows-only]') && 'windows') || (contains(github.event.head_commit.message, '[android-fixture]') && 'android-fixture') || (contains(github.event.head_commit.message, '[android-only]') && 'android') || 'both' }}
   cancel-in-progress: false
 
 jobs:
   android:
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'android')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[windows-only]')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'android' || inputs.platform == 'android-fixture')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[windows-only]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '60d53846f3d2d54278db4452c51fb079794c0b34'
+          ref: 'cc4fdb2e70db36fb8bb3c98330ebdf4a0a64d0cf'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -41,6 +41,7 @@ jobs:
       - name: Install pinned Rust toolchain
         run: |
           rustup toolchain install 1.91.1 --profile minimal
+          rustup component add --toolchain 1.91.1 rustfmt
           rustup target add --toolchain 1.91.1 aarch64-linux-android x86_64-linux-android
       - name: Provision Android SDK and native toolchain
         shell: bash
@@ -61,9 +62,26 @@ jobs:
           fi
           if [[ ! -c /dev/kvm ]]; then echo "KVM not available; Android runtime smoke cannot be certified."; exit 1; fi
           sudo chmod 666 /dev/kvm
+      - name: Verify namespace capability for optional same-job fixture
+        if: ${{ ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'android-fixture')) || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android-fixture]')))) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          testns="mr-fixture-preflight-$GITHUB_RUN_ID-$$"
+          if ! sudo ip netns add "$testns"; then echo 'Fixture unavailable: hosted runner cannot create isolated netns.'; exit 1; fi
+          trap 'sudo ip netns del "$testns" >/dev/null 2>&1 || true' EXIT
+          sudo ip -n "$testns" link set lo up
+          [[ -z "$(sudo ip -n "$testns" route show default)" ]]
+          [[ -z "$(sudo ip -n "$testns" -6 route show default)" ]]
       - name: Build, sign temporary debug APK, and run offline platform checks
         shell: bash
+        env:
+          MR_FIXTURE_REUSE: ${{ ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'android-fixture')) || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android-fixture]')))) && '1' || '0' }}
         run: bash private-prototype/miniroute-ci/ci-android.sh
+      - name: Optional isolated production TUN fixture using verified same-job APK/key
+        if: ${{ ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'android-fixture')) || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android-fixture]')))) }}
+        shell: bash
+        run: bash private-prototype/miniroute-ci/fixture-harness/android/run-android-fixture.sh --reuse-base
       - name: Remove private source, temporary signing keys and logs
         if: always()
         shell: bash
@@ -72,7 +90,7 @@ jobs:
           rm -f "$RUNNER_TEMP/miniroute-android-sdk.log"
 
   windows:
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'windows')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[android-only]')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'windows')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[android-only]') && !contains(github.event.head_commit.message, '[android-fixture]')) }}
     # Matches upstream boring-sys 5.7.2 successful x64-MSVC CI image.
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
@@ -81,7 +99,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '60d53846f3d2d54278db4452c51fb079794c0b34'
+          ref: 'cc4fdb2e70db36fb8bb3c98330ebdf4a0a64d0cf'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
