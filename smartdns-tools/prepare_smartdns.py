@@ -115,6 +115,9 @@ def build(raw_oisd, raw_smart, raw_direct, ref, floors=(50_000, 200, 300)):
             "updatedAt": int(time.time() * 1000),
             "provenance": {"smartDNS": REPO, "smartDNSCommit": ref, "smartPath": SMART_PATH,
                            "directPath": DIRECT_PATH, "blockSource": OISD_URL,
+                           "blockMaintainer": "Stephan van Ruth", "blockLicense": "GNU GPL version 3",
+                           "blockLicenseSource": "https://github.com/sjhgvr/oisd/blob/main/LICENSE",
+                           "blockChanges": "Normalized domain names, removed duplicates, sorted rules and extracted metadata into a separate notice",
                            "blockCount": len(block), "smartDomains": len(names), "rewriteCount": len(smart),
                            "directCount": len(direct), "blockedSmartDomains": conflicts,
                            "sha256": hashlib.sha256((blocks+rewrites+whitelist).encode()).hexdigest()}}

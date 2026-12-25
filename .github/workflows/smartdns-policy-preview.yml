@@ -4,11 +4,8 @@ on:
   schedule:
     # Run after the SmartDNS three-hour rebuild window (UTC+7).
     - cron: '45 2,5,8,11,14,17,20,23 * * *'
-  push:
-    branches: [main]
-    paths:
-      - 'smartdns-tools/**'
-      - '.github/workflows/smartdns-policy-preview.yml'
+  # Code changes take effect at the next scheduled rule-only refresh.
+  # Manual dispatch remains available for an explicit Android preview rebuild.
 permissions:
   contents: write
 concurrency:
@@ -35,7 +32,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["provenance"]["sha256"])' "$RUNNER_TEMP/miniroute-rules.json" > "$RUNNER_TEMP/policy.sha256"
+          python3 -c 'import hashlib,json,sys; from pathlib import Path; p=json.load(open(sys.argv[1]))["provenance"]; h=hashlib.sha256(); h.update(p["sha256"].encode()); h.update(json.dumps({k:p[k] for k in ("blockSource","blockMaintainer","blockLicense","blockLicenseSource","blockChanges")},sort_keys=True).encode()); [h.update(Path(f).read_bytes()) for f in sys.argv[2:]]; print(h.hexdigest())' "$RUNNER_TEMP/miniroute-rules.json" licenses/OISD-LICENSE.txt licenses/OISD-NOTICE.md > "$RUNNER_TEMP/policy.sha256"
           tag="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName --jq '[.[] | .tagName | select(test("^rules-preview-[0-9]+$"))] | sort | last // ""')"
           if [[ "$GITHUB_EVENT_NAME" == schedule && -n "$tag" ]] && gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'policy.sha256' --output "$RUNNER_TEMP/previous.sha256" && cmp -s "$RUNNER_TEMP/policy.sha256" "$RUNNER_TEMP/previous.sha256"; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
@@ -93,5 +90,6 @@ jobs:
           version="$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')"
           tag="rules-preview-$version"
           cp "$RUNNER_TEMP/policy.sha256" ./policy.sha256
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DNS policy preview $version" --prerelease --latest=false --draft --notes "Validated SmartDNS + OISD Big candidate. Not installed automatically by stable clients." manifest.json manifest.sig rules-*.json policy.sha256
+          cp "$GITHUB_WORKSPACE/licenses/OISD-LICENSE.txt" "$GITHUB_WORKSPACE/licenses/OISD-NOTICE.md" .
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DNS policy preview $version" --prerelease --latest=false --draft --notes "Validated SmartDNS + OISD Big candidate. Includes modified OISD domain list (Stephan van Ruth; GNU GPL version 3; see attached notices). Not installed automatically by stable clients." manifest.json manifest.sig rules-*.json policy.sha256 OISD-LICENSE.txt OISD-NOTICE.md
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

@@ -11,6 +11,9 @@ class TestPolicy(unittest.TestCase):
         p = build(B + "||ads.example^\n", S, D, "a"*40, F)
         self.assertEqual(p["sources"], {"oisd": p["blocks"]})
         self.assertEqual(p["provenance"]["blockCount"], 2)
+        self.assertEqual(p["provenance"]["blockMaintainer"], "Stephan van Ruth")
+        self.assertEqual(p["provenance"]["blockLicense"], "GNU GPL version 3")
+        self.assertEqual(p["provenance"]["blockLicenseSource"], "https://github.com/sjhgvr/oisd/blob/main/LICENSE")
         self.assertEqual(p["provenance"]["smartDomains"], 3)
         self.assertEqual(p["direct"]["whitelist_domains"], D)
 
