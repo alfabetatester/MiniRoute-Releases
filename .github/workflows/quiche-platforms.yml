@@ -1,4 +1,5 @@
 name: MiniRoute 2.0 internal platform verification (no publish)
+# Final reviewed Android source with complete pinned dependency notices.
 on:
   workflow_dispatch:
     inputs:
