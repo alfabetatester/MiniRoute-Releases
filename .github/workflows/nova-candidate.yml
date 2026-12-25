@@ -7,7 +7,7 @@ name: Nova candidate regression build
     branches: [main]
   push:
     branches: [main]
-    paths: ['.github/workflows/nova-candidate.yml', 'smartdns-tools/cloudflare_only.py', 'smartdns-tools/personal_identity.py']
+    paths: ['.github/workflows/nova-candidate.yml', 'smartdns-tools/cloudflare_only.py', 'smartdns-tools/personal_identity.py', 'smartdns-tools/isolated_bootstrap.py']
   schedule:
     - cron: '15 17 * * *'
 permissions:
@@ -156,6 +156,7 @@ jobs:
       run: |
         python3 preview-tools/smartdns-tools/cloudflare_only.py backend
         python3 preview-tools/smartdns-tools/personal_identity.py backend
+        python3 preview-tools/smartdns-tools/isolated_bootstrap.py backend
         printf 'cloudflare-only-v1\n' > "$RUNNER_TEMP/cloudflare-only.txt"
     - name: Migrate backend namespaces and native bindings to MiniRoute
       run: python3 miniroute/tools/miniroute/rename_backend.py backend
@@ -297,7 +298,7 @@ jobs:
         \ \\\n  --tests 'com.example.miniroute.RegionVocabularyTest' \\\n  --tests 'com.example.miniroute.ConnectionSelectorPolicyTest' \\\n  --tests 'com.example.miniroute.MasqueStartPolicyTest'\
         \ \\\n  --tests 'com.example.miniroute.TunnelStallDetectorTest' \\\n  --tests 'com.example.miniroute.ProfileRotationTest' \\\n  --tests 'com.example.miniroute.ProtonPortFallbackTest'\
         \ \\\n  --tests 'com.example.miniroute.ProtonRetryHintsTest' \\\n  --tests 'com.example.miniroute.NetworkI1MemoryTest' \\\n  --tests 'com.example.miniroute.SkyUiStateTest'\
-        \ \\\n    --tests 'com.example.miniroute.SkyThemeModeTest' \\\n    --tests 'com.example.miniroute.MiniRouteNotificationPaletteTest' --tests 'com.example.miniroute.CloudflareOnlyPolicyTest' --tests 'com.example.miniroute.PersonalIdentityPolicyTest'\n\n"
+        \ \\\n    --tests 'com.example.miniroute.SkyThemeModeTest' \\\n    --tests 'com.example.miniroute.MiniRouteNotificationPaletteTest' --tests 'com.example.miniroute.CloudflareOnlyPolicyTest' --tests 'com.example.miniroute.PersonalIdentityPolicyTest' --tests 'com.example.miniroute.BootstrapDiscardGuardTest'\n\n"
     - name: Record automatic-selection verification scope and executed results
       run: "python3 miniroute/tools/miniroute/verify_autoselection.py backend \\\n  --commit \"$GITHUB_SHA\" --output backend/autoselection-verification.md\n"
     - name: Assemble selected Android build variant
