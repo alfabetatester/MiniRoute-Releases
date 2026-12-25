@@ -62,8 +62,13 @@ jobs:
           if ! "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' >> "$sdklog" 2>&1; then
             echo "Android SDK installation failed."; tail -n 40 "$sdklog"; exit 1
           fi
+          # Exact Ubuntu 24.04 runtime preflight confirmed libpulse.so.0 absent.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libegl1 libglx0 libx11-6 libx11-xcb1 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-cursor0 libnss3 libasound2t64 libdbus-1-3 libfontconfig1 libvulkan1 mesa-vulkan-drivers
+          "$ANDROID_HOME/emulator/emulator" -version
           if [[ ! -c /dev/kvm ]]; then echo "KVM not available; Android runtime smoke cannot be certified."; exit 1; fi
           sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Verify namespace capability for optional same-job fixture
         if: ${{ ((github.event_name == 'workflow_dispatch' && (inputs.platform == 'android-fixture')) || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android-fixture]')))) }}
         shell: bash
