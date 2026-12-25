@@ -1,5 +1,4 @@
 name: MiniRoute 2.0 internal platform verification (no publish)
-# Compiler diagnostics expose only allowlisted public dependency symbols and categories.
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 'f3651dbd617b12b05e277d4a0fca7febc4379b71'
+          ref: '60d53846f3d2d54278db4452c51fb079794c0b34'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -36,6 +35,7 @@ jobs:
             rust-core
             miniroute-enrollment
             miniroute-policy-core
+            miniroute-direct-prototype
             miniroute-android2
             miniroute-ci
       - name: Install pinned Rust toolchain
@@ -73,14 +73,15 @@ jobs:
 
   windows:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'windows')) || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[android-only]')) }}
-    runs-on: windows-2022
+    # Matches upstream boring-sys 5.7.2 successful x64-MSVC CI image.
+    runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
       - name: Checkout pinned private implementation
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 'f3651dbd617b12b05e277d4a0fca7febc4379b71'
+          ref: '60d53846f3d2d54278db4452c51fb079794c0b34'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -88,6 +89,7 @@ jobs:
             rust-core
             miniroute-enrollment
             miniroute-policy-core
+            miniroute-direct-prototype
             miniroute-windows2
             miniroute-ci
       - name: Install pinned Rust toolchain
@@ -96,6 +98,9 @@ jobs:
           rustup toolchain install 1.91.1 --profile minimal
           if ($LASTEXITCODE -ne 0) { exit 1 }
           rustup target add --toolchain 1.91.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # BoringSSL bindgen's ErrLib enum parser depends on formatted bindings.
+          rustup component add --toolchain 1.91.1 rustfmt
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Build native MSVC application and scoped Wintun runtime checks
         shell: pwsh
