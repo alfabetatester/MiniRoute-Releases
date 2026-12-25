@@ -17,7 +17,7 @@ DIRECT_PATH = "lists/whitelist/domains.lst"
 OISD_URL = "https://raw.githubusercontent.com/sjhgvr/oisd/main/abp_big.txt"
 LIMIT = 16 * 1024 * 1024
 DOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\Z")
-SHA = re.compile(r"[0-9a-f]{40}\Z")
+SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 def fetch(url, token=None):
     if token and not url.startswith("https://api.github.com/repos/" + REPO + "/"):
@@ -57,7 +57,8 @@ def smart_source(token):
         data = base64.b64decode(obj["content"])
         if len(data) != obj["size"] or len(data) > LIMIT:
             raise ValueError("invalid SmartDNS file size")
-        expected = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+        algorithm = hashlib.sha256 if len(obj["sha"]) == 64 else hashlib.sha1
+        expected = algorithm(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
         if obj["sha"] != expected:
             raise ValueError("SmartDNS Git blob checksum mismatch")
         return data.decode("utf-8-sig")

@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from prepare_smartdns import build, smart_source, fetch
+from prepare_smartdns import build, smart_source, fetch, SHA
 B = "||ads.example^\n||tracker.example^\n"
 S = "\n".join(f"||{host}^$dnsrewrite=NOERROR;A;1.1.1.1" for host in ("chatgpt.com", "claude.ai", "gemini.google.com"))
 D = "direct.example\n"
@@ -23,6 +23,11 @@ class TestPolicy(unittest.TestCase):
         for b,s,d in ((B+"||chatgpt.com^\n",S,D), ("<html>bad",S,D), (B,S.replace("1.1.1.1","127.0.0.1"),D), (B,S,"a..example"), ("",S,D)):
             with self.assertRaises(ValueError):
                 build(b,s,d,"a"*40,F)
+
+    def test_commit_hash_formats(self):
+        self.assertIsNotNone(SHA.fullmatch('a'*40))
+        self.assertIsNotNone(SHA.fullmatch('a'*64))
+        self.assertIsNone(SHA.fullmatch('a'*41))
 
     def test_private_token_cannot_leak_to_other_origin(self):
         with self.assertRaises(ValueError):
