@@ -37,10 +37,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           SOURCE_TOKEN: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          EXPECTED_PREVIEW: ${{ github.event.workflow_run.event == 'workflow_run' }}
         run: |
           set -euo pipefail
           cd candidate
           test "$(cat run-id.txt)" = "$RUN_ID"
+          preview="$(cat preview.txt)"
+          test "$preview" = "$EXPECTED_PREVIEW"
+          echo "preview=$preview" >> "$GITHUB_OUTPUT"
+          if [[ "$preview" == true ]]; then
+            rule_tag="$(cat rule-tag.txt)"
+            [[ "$rule_tag" =~ ^rules-preview-[0-9]+$ ]]
+            echo "rule_tag=$rule_tag" >> "$GITHUB_OUTPUT"
+          fi
           source="$(cat miniroute-revision.txt)"
           [[ "$source" =~ ^[0-9a-f]{40}$ ]]
           test -n "$SOURCE_TOKEN"
@@ -61,7 +70,7 @@ jobs:
           test "$code" = "$((171+minor-35))"
           test "$(cat SHA256SUMS)" = "$(sha256sum candidate.apk)"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | [.tag_name,.body] | @json' > /tmp/releases.jsonl
-          if grep -Fq "revision: $nova; overlay: $source" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if [[ "$preview" != true ]] && { grep -Fq "revision: $nova; overlay: $source" /tmp/releases.jsonl || gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; }; then
             echo 'Duplicate release; skipping'
             echo 'publish=false' >> "$GITHUB_OUTPUT"
             exit 0
@@ -99,7 +108,7 @@ jobs:
           printf '%s\n' "$digest" > distribution/SIGNING_CERTIFICATE_SHA256.txt
           (cd distribution && sha256sum *.apk > SHA256SUMS)
       - name: Publish automatically verified stable release
-        if: steps.validate.outputs.publish == 'true'
+        if: steps.validate.outputs.publish == 'true' && steps.validate.outputs.preview != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.validate.outputs.version }}
@@ -109,3 +118,17 @@ jobs:
           set -euo pipefail
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --latest=false --title "MiniRoute $VERSION" --notes "Engine revision: $NOVA; overlay: $SOURCE. Automated regression tests passed; physical-device verification is not required for automatic publication." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+      - name: Publish signed Android preview without changing latest
+        if: steps.validate.outputs.publish == 'true' && steps.validate.outputs.preview == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.validate.outputs.version }}
+          NOVA: ${{ steps.validate.outputs.nova }}
+          SOURCE: ${{ steps.validate.outputs.source }}
+          RULE_TAG: ${{ steps.validate.outputs.rule_tag }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION-preview-$RUN_ID"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --prerelease --latest=false --title "MiniRoute $VERSION SmartDNS preview" --notes "Test build for physical-device verification. Engine revision: $NOVA; overlay: $SOURCE; signed rules: $RULE_TAG. Stable is unchanged." distribution/*.apk distribution/SHA256SUMS distribution/SIGNING_CERTIFICATE_SHA256.txt
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
