@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '13c3f5c91671e7207fe6f39535eef121e353c194'
+          ref: '35c5fda69e8f43dff26b8d86efec8a5d05047c1c'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
@@ -37,7 +37,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' > "$RUNNER_TEMP/miniroute-android-sdk.log" 2>&1 || { echo "Android SDK installation failed."; exit 1; }
+          if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)
+          fi
+          [[ -n "$sdkmanager" && -x "$sdkmanager" ]] || { echo "Android command-line SDK manager not found."; exit 1; }
+          sdklog="$RUNNER_TEMP/miniroute-android-sdk.log"
+          if ! (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) > "$sdklog" 2>&1; then
+            echo "Android SDK license setup failed."; tail -n 30 "$sdklog"; exit 1
+          fi
+          if ! "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' >> "$sdklog" 2>&1; then
+            echo "Android SDK installation failed."; tail -n 40 "$sdklog"; exit 1
+          fi
           if [[ ! -c /dev/kvm ]]; then echo "KVM not available; Android runtime smoke cannot be certified."; exit 1; fi
           sudo chmod 666 /dev/kvm
       - name: Build, sign temporary debug APK, and run offline platform checks
@@ -58,7 +70,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '13c3f5c91671e7207fe6f39535eef121e353c194'
+          ref: '35c5fda69e8f43dff26b8d86efec8a5d05047c1c'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
