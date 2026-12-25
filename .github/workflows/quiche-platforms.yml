@@ -1,0 +1,87 @@
+name: MiniRoute 2.0 internal platform verification (no publish)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-platforms.yml']
+permissions:
+  contents: read
+concurrency:
+  group: miniroute2-private-platform-check
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned private implementation
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: '13c3f5c91671e7207fe6f39535eef121e353c194'
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-prototype
+          sparse-checkout: |
+            rust-core
+            miniroute-enrollment
+            miniroute-policy-core
+            miniroute-android2
+            miniroute-ci
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal
+          rustup target add --toolchain 1.91.1 aarch64-linux-android x86_64-linux-android
+      - name: Provision Android SDK and native toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' > "$RUNNER_TEMP/miniroute-android-sdk.log" 2>&1 || { echo "Android SDK installation failed."; exit 1; }
+          if [[ ! -c /dev/kvm ]]; then echo "KVM not available; Android runtime smoke cannot be certified."; exit 1; fi
+          sudo chmod 666 /dev/kvm
+      - name: Build, sign temporary debug APK, and run offline platform checks
+        shell: bash
+        run: bash private-prototype/miniroute-ci/ci-android.sh
+      - name: Remove private source, temporary signing keys and logs
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$GITHUB_WORKSPACE/private-prototype" "$RUNNER_TEMP/miniroute-ci-android"
+          rm -f "$RUNNER_TEMP/miniroute-android-sdk.log"
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned private implementation
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: '13c3f5c91671e7207fe6f39535eef121e353c194'
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-prototype
+          sparse-checkout: |
+            rust-core
+            miniroute-enrollment
+            miniroute-policy-core
+            miniroute-windows2
+            miniroute-ci
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          rustup target add --toolchain 1.91.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Build native MSVC application and scoped Wintun runtime checks
+        shell: pwsh
+        run: '& "$env:GITHUB_WORKSPACE/private-prototype/miniroute-ci/ci-windows.ps1"'
+      - name: Remove private source, temporary binaries and logs
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($p in @("$env:GITHUB_WORKSPACE/private-prototype","$env:RUNNER_TEMP/miniroute-ci-windows")) {
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop }
+          }
