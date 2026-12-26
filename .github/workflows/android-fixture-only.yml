@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: '66031b5bb8eca605758aba2b1c8cacb51d5574cc'
+          ref: 'b0c0ab128ca51ca72b23660a929e6e3b5cf25313'
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-prototype
