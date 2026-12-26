@@ -1,0 +1,57 @@
+# Reviewed one-shot evidence; no release or user identity.
+name: MiniRoute consumer MASQUE H2 and existing-device GET evidence (one test identity)
+'on':
+  workflow_dispatch:
+    inputs:
+      authorize_one_disposable_identity:
+        description: Explicitly authorize one disposable Cloudflare profile; cleanup required; no release
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: miniroute-consumer-refresh-once
+  cancel-in-progress: false
+env:
+  MR_APPROVED_PRIVATE_SHA: 48d33e893a05b40aabe8d27be4a20e17bb7b8716
+jobs:
+  evidence:
+    if: ${{ inputs.authorize_one_disposable_identity == true && github.run_attempt == 1 && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Require immutable reviewed pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$MR_APPROVED_PRIVATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - name: Checkout only reviewed evidence source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: ${{ env.MR_APPROVED_PRIVATE_SHA }}
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-prototype
+          sparse-checkout: miniroute-masque-h2-consumer-livecheck
+      - name: Verify source and pinned dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C private-prototype rev-parse HEAD)" = "$MR_APPROVED_PRIVATE_SHA"
+          rustup toolchain install 1.91.1 --profile minimal
+          cd private-prototype/miniroute-masque-h2-consumer-livecheck
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -v
+          cargo test --locked --features live-probe
+          cargo build --locked --features live-probe --bin h2-cf-probe
+      - name: Exactly one disposable GET and Consumer-only H2 test
+        working-directory: private-prototype/miniroute-masque-h2-consumer-livecheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          # Never rerun this job. No shell timeout around the enrollment process:
+          # its per-operation bounds give finally a chance to delete the identity.
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/one_test_enrollment_refresh.py \
+              --i-authorize-one-disposable-enrollment --probe target/debug/h2-cf-probe
