@@ -14,7 +14,7 @@ concurrency:
   group: mr2-preview-release
   cancel-in-progress: false
 env:
-  MR_APPROVED_PRIVATE_SHA: 31f513b3e0d52d8aaa506a7061e80633c194df46
+  MR_APPROVED_PRIVATE_SHA: a3f9d4d05744166ef537133c4e0ef8537c099c96
   MR_X86_DIAGNOSTIC: '1'
   MR_DONOR_SHA: 'ace976465719c6f4b96858ab9fe5a9fde5ac6a15bb6af950b6009e67c212f23d'
   MR_DONOR_SIZE: '54061747'
