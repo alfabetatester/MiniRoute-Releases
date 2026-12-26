@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      MR_APPROVED_PRIVATE_SHA: e8a6d21f05619d2adca5117869156df0828f945f
+      MR_APPROVED_PRIVATE_SHA: aad90d82be7e04b61bc1b8349e8bd5a294476a49
     steps:
     - name: Checkout pinned private implementation
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
