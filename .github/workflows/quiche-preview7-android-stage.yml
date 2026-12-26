@@ -241,4 +241,4 @@ jobs:
     name: android-stage
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
 env:
-  MR_APPROVED_PRIVATE_SHA: 7fca58c3ef76d9008e7034fdd355f365ebc6a936
+  MR_APPROVED_PRIVATE_SHA: 544f806e3c098c39978b9aac00c6c1cbf29c7eb5
