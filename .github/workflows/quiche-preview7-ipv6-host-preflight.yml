@@ -1,0 +1,62 @@
+name: MiniRoute IPv6 H3 isolated host listener preflight (no Android or publication)
+'on':
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Run exact IPv6 H3 host startup/listener proof only; no registration or release
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: mr2-preview-release
+  cancel-in-progress: false
+env:
+  MR_APPROVED_PRIVATE_SHA: "196dd585d18c58121d13238ca048164715903481"
+jobs:
+  host:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+    - name: Require immutable fixture pin
+      shell: bash
+      run: |
+        set -euo pipefail
+        [[ "$MR_APPROVED_PRIVATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+    - name: Checkout pinned private fixture and dependencies
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: alfabetatester/MiniRoute
+        ref: ${{ env.MR_APPROVED_PRIVATE_SHA }}
+        token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+        persist-credentials: false
+        path: private-prototype
+        sparse-checkout: |
+          rust-core
+          miniroute-h2-transport
+          miniroute-enrollment
+          miniroute-policy-core
+          miniroute-direct-prototype
+          miniroute-update-core
+          miniroute-android2
+          miniroute-ci
+    - name: Require exact private source
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(git -C private-prototype rev-parse HEAD)" = "$MR_APPROVED_PRIVATE_SHA"
+    - name: Install pinned Rust toolchain and rustfmt
+      run: |
+        rustup toolchain install 1.91.1 --profile minimal
+        rustup component add --toolchain 1.91.1 rustfmt
+    - name: Verify IPv6 H3 fixture process startup and listeners in isolated namespace
+      shell: bash
+      run: |
+        set -euo pipefail
+        bash private-prototype/miniroute-ci/fixture-harness-ipv6/android/run-android-fixture.sh --host-preflight
+    - name: Remove private source and temporary evidence
+      if: always()
+      shell: bash
+      run: rm -rf "$GITHUB_WORKSPACE/private-prototype"
