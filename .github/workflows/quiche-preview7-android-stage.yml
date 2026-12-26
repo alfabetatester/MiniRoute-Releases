@@ -176,7 +176,7 @@ jobs:
       run: |-
         set -euo pipefail
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
-        # A narrowly classified pre-app helper-consent visibility failure
+        # A narrowly classified pre-emulator host startup or pre-app helper-consent failure
         # can retry once, after verified isolated namespace cleanup. The same
         # exact debug APK and immutable source are checked before both attempts.
         if bash private-prototype/miniroute-ci/fixture-harness-h2-ipv6/android/run-android-fixture.sh --reuse-base --preconsent-refresh; then
@@ -241,4 +241,4 @@ jobs:
     name: android-stage
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
 env:
-  MR_APPROVED_PRIVATE_SHA: 544f806e3c098c39978b9aac00c6c1cbf29c7eb5
+  MR_APPROVED_PRIVATE_SHA: 24e1a985efac9dbe75183cab974d661774423d5f
