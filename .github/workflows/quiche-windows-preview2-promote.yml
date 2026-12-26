@@ -1,0 +1,131 @@
+name: MiniRoute Windows 2.0.0-preview.2 reviewed promotion
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-windows-preview2-promote.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mr2-windows-preview2-promote
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Verify exact reviewed draft, native gates and safe package; sign manifest and publish preview only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINIROUTE_RULES_SIGNING_KEY: ${{ secrets.MINIROUTE_RULES_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, json, subprocess, hashlib, zipfile, stat, pathlib, re, base64, tempfile
+          R='repos/alfabetatester/MiniRoute-Releases'
+          RID=498899831
+          TAG='mr2-windows-preview-v2.0.0-preview.2-52011765724-1'
+          ZIP='MiniRoute-Windows-v2.0.0-preview.2-x64.zip'
+          ZSHA='be798b6b42694c67cc5035fe9c6646b03ae0dd6a86f93439f3835f4ff800d135'
+          STABLE=497306595
+          PINS={ZIP:(948827368,6370016,ZSHA),'SHA256SUMS':(948827369,110,'31db931283155747e59eed7143c7de752aad0bd204ed6e26214594a097003f73')}
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          def cmd(*args):
+              return subprocess.check_output(args)
+          def api(path):
+              return json.loads(cmd('gh','api',f'{R}/{path}'))
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def check_stable(): 
+              x=api('releases/latest')
+              require(x['id']==STABLE and x['tag_name']=='v1.39' and not x['draft'] and not x['prerelease'],'Stable changed')
+          def stage():
+              x=api('actions/runs/52011765724')
+              require(x['head_sha']=='6c5ad54bca08be7c03809ae92d9f5d2abadf1ca3' and x['path']=='.github/workflows/quiche-windows-preview2-stage.yml' and x['event']=='push' and x['run_attempt']==1 and x['conclusion']=='success','Stage identity mismatch')
+              y=api('actions/runs/52011765724/jobs')['jobs']
+              require(len(y)==1 and y[0]['id']==160815559561 and y[0]['conclusion']=='success' and all(s['conclusion']=='success' for s in y[0]['steps']),'Native gates did not all succeed')
+              w=api('contents/.github/workflows/quiche-windows-preview2-stage.yml?ref='+x['head_sha'])
+              require('ref: 6025ed811972bd294dbfd8b17d60edeb6940fe58' in base64.b64decode(w['content']).decode(),'Private build pin mismatch')
+          def check_release(expected,draft=True):
+              r=api(f'releases/{RID}')
+              require(r['tag_name']==TAG and r['draft']==draft and r['prerelease'] and len(r['assets'])==len(expected),'Release state mismatch')
+              a={z['name']:z for z in r['assets']}
+              require(set(a)==set(expected),'Unexpected release assets')
+              for n,(aid,sz,digest) in expected.items():
+                  z=a[n]
+                  require((aid is None or z['id']==aid) and z['size']==sz and z['digest']=='sha256:'+digest and z['state']=='uploaded','Asset identity mismatch '+n)
+              return r
+          def download(n,p,path):
+              aid,sz,digest=p
+              with path.open('wb') as f:
+                  subprocess.run(['gh','api','-H','Accept: application/octet-stream',f'{R}/releases/assets/{aid}'],stdout=f,check=True)
+              require(path.stat().st_size==sz and sha(path.read_bytes())==digest,'Asset content mismatch '+n)
+          def validate(d):
+              require((d/'SHA256SUMS').read_text(encoding='ascii').strip()==ZSHA+'  '+ZIP,'External checksum mismatch')
+              with zipfile.ZipFile(d/ZIP) as z:
+                  names=z.namelist()
+                  base={'miniroute-windows2.exe','wintun.dll','README.md','SHA256SUMS.txt'}
+                  legal={'licenses/Wintun-0.14.1/LICENSE.txt','licenses/OISD/OISD-LICENSE.txt','licenses/OISD/OISD-NOTICE.md','licenses/cargo/quiche-0.30.2/COPYING','licenses/cargo/boring-sys-5.7.2/deps/boringssl/LICENSE','licenses/cargo-licenses.json'}
+                  require(len(names)==len(set(n.casefold() for n in names)) and base|legal<=set(names) and len(names)<3000 and z.testzip() is None,'ZIP inventory failed')
+                  require(sum(x.file_size for x in z.infolist())<128<<20,'ZIP expanded size exceeded')
+                  for x in z.infolist():
+                      n=x.filename
+                      require(not n.startswith('/') and '\\' not in n and all(t not in ('','.','..') for t in n.split('/')) and not stat.S_ISLNK(x.external_attr>>16),'Unsafe ZIP member')
+                      require(n in base or (n.startswith('licenses/') and not re.search(r'\.(exe|dll|rs|go|py|ps1|bat|key|pem|pfx|zip|jar|toml|yml|yaml)$',n,re.I)),'Unexpected ZIP payload')
+                      if n.startswith('licenses/'):
+                          b=z.read(n)
+                          require(len(b)>0 and b'-----BEGIN PRIVATE KEY-----' not in b and b'-----BEGIN OPENSSH PRIVATE KEY-----' not in b and b'-----BEGIN EC PRIVATE KEY-----' not in b,'Invalid legal notice')
+                  ex=z.read('miniroute-windows2.exe'); dll=z.read('wintun.dll')
+                  require(ex[:2]==dll[:2]==b'MZ' and sha(dll)=='e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce','Exact Wintun hash or PE mismatch')
+                  require(z.read('SHA256SUMS.txt').decode().splitlines()==[sha(ex)+'  miniroute-windows2.exe',sha(dll)+'  wintun.dll'],'Internal checksum mismatch')
+                  readme=z.read('README.md').decode()
+                  require(all(s in readme for s in ('--recover-network','только динамический сеансовый WFP guard','глобальный kill switch после краша не','EXE не имеет Authenticode-подписи','IPv4','Прямая маршрутизация','не стабильный релиз')),'Required recovery/scope documentation missing')
+          check_stable();stage();check_release(PINS)
+          with tempfile.TemporaryDirectory() as td:
+              d=pathlib.Path(td)
+              for n,p in PINS.items(): download(n,p,d/n)
+              validate(d)
+              m={'schema':1,'platform':'windows-x64','channel':'preview','version':'2.0.0-preview.2','tag':TAG,'asset':ZIP,'sha256':ZSHA,'size':6370016,'stage_run_id':52011765724,'authenticode':False}
+              manifest=d/'preview-manifest.json'; sig=d/'preview-manifest.sig'
+              manifest.write_text(json.dumps(m,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n')
+              msg=d/'message';msg.write_bytes(b'MiniRoute/update/windows-preview/1\0'+manifest.read_bytes())
+              key=d/'key';v=os.environ.pop('MINIROUTE_RULES_SIGNING_KEY'); key.write_bytes(v.encode() if '-----BEGIN PRIVATE KEY-----' in v else base64.b64decode(v));key.chmod(0o600)
+              pub=d/'pub';pub.write_text('-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA6AIMbFJrDrmuRxFQ2eQH7o/64pDU07bVkqrKxO34ff4=\n-----END PUBLIC KEY-----\n')
+              subprocess.run(['openssl','pkeyutl','-sign','-rawin','-inkey',str(key),'-in',str(msg),'-out',str(sig)],check=True)
+              key.unlink(); del v
+              def verify():
+                  require(sig.stat().st_size==64,'Signature length mismatch')
+                  subprocess.run(['openssl','pkeyutl','-verify','-rawin','-pubin','-inkey',str(pub),'-in',str(msg),'-sigfile',str(sig)],check=True)
+              verify()
+              # Only the reviewed owner's draft is modified; no clobber or replacement.
+              check_release(PINS)
+              subprocess.run(['gh','release','upload',TAG,str(manifest),str(sig),'--repo','alfabetatester/MiniRoute-Releases'],check=True)
+              expected=dict(PINS)
+              r=api(f'releases/{RID}')
+              for p in (manifest,sig):
+                  a=[x for x in r['assets'] if x['name']==p.name]
+                  require(len(a)==1,'Signed manifest asset missing')
+                  expected[p.name]=(a[0]['id'],p.stat().st_size,sha(p.read_bytes()))
+                  download(p.name,expected[p.name],d/('verify-'+p.name))
+              check_release(expected); check_stable();stage()
+              require((d/'verify-preview-manifest.json').read_bytes()==manifest.read_bytes() and (d/'verify-preview-manifest.sig').read_bytes()==sig.read_bytes(),'Signature assets changed')
+              notes='''Тестовая версия MiniRoute для Windows 10/11 x64. Распакуйте архив полностью и запустите EXE; инструкция по проверке и восстановлению сети внутри.
+          
+          Проверены нативные тесты защищённых транспортов, подписанные правила SmartDNS + OISD Big, передача пакетов Wintun, точное переключение временных разрешений, очистка маршрутов и запуск интерфейса.
+          
+          Ограничения: IPv4, без прямой маршрутизации по белому списку. EXE без Authenticode, Wintun DLL подписана. Подписанный манифест подтверждает целостность ZIP. При отключении, ошибке или завершении процесса обычный интернет возобновляется без VPN-защиты; постоянный kill switch не заявляется. Работа на реальном ПК и в сети конкретного оператора пока не подтверждена. Это предварительный релиз, не стабильная версия.
+          
+          SHA-256 ZIP: `'''+ZSHA+'''`
+          
+          Подписанный preview-manifest.json: Ed25519, сообщение — префикс `MiniRoute/update/windows-preview/1` + нулевой байт + точные байты манифеста.'''
+              # Atomic release metadata patch. Explicit non-Latest; no private pin in body.
+              payload=json.dumps({'draft':False,'prerelease':True,'make_latest':'false','name':'MiniRoute Windows 2.0.0-preview.2','body':notes})
+              subprocess.run(['gh','api','-X','PATCH',f'{R}/releases/{RID}','--input','-'],input=payload.encode(),stdout=subprocess.DEVNULL,check=True)
+              check_release(expected,False);check_stable()
+              print('Exact signed Windows preview published; stable latest unchanged.')
+          PY
