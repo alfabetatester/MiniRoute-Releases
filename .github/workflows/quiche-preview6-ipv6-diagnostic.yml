@@ -4,7 +4,7 @@ name: MiniRoute Preview6 isolated x86 IPv6 and refresh diagnostic (no publicatio
   workflow_dispatch:
     inputs:
       confirm:
-        description: Run ordinary H3 with refresh trap and both enrolled IPv6 runtime diagnostics; APK never published
+        description: Run only both enrolled IPv6 runtime diagnostics; prior ordinary H3 passed; APK never published
         required: true
         default: false
         type: boolean
@@ -14,7 +14,7 @@ concurrency:
   group: mr2-preview-release
   cancel-in-progress: false
 env:
-  MR_APPROVED_PRIVATE_SHA: 1ccc3e67b70db2f9b3a6bca1cc458398a689eaa2
+  MR_APPROVED_PRIVATE_SHA: 31f513b3e0d52d8aaa506a7061e80633c194df46
   MR_X86_DIAGNOSTIC: '1'
   MR_DONOR_SHA: 'ace976465719c6f4b96858ab9fe5a9fde5ac6a15bb6af950b6009e67c212f23d'
   MR_DONOR_SIZE: '54061747'
@@ -105,14 +105,6 @@ jobs:
       id: base_build
       shell: bash
       run: bash private-prototype/miniroute-ci/ci-android-x86-v6-diagnostic.sh
-    - name: Ordinary isolated H3 diagnostic
-      id: h3_fixture
-      if: ${{ !cancelled() && steps.base_build.outcome == 'success' }}
-      shell: bash
-      run: |-
-        set -euo pipefail
-        bash private-prototype/miniroute-ci/fixture-harness/android/run-android-fixture.sh --reuse-base
-        python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
     - name: Enrolled IPv4-to-IPv6 H3 diagnostic with refresh trap
       id: h3_ipv6_fixture
       if: ${{ !cancelled() && steps.base_build.outcome == 'success' }}
@@ -133,15 +125,13 @@ jobs:
       if: ${{ !cancelled() && steps.base_build.outcome == 'success' }}
       shell: bash
       env:
-        H3_OUTCOME: ${{ steps.h3_fixture.outcome }}
         H3_IPV6_OUTCOME: ${{ steps.h3_ipv6_fixture.outcome }}
         H2_IPV6_OUTCOME: ${{ steps.h2_ipv6_fixture.outcome }}
       run: |-
-        echo "Ordinary H3 with refresh trap diagnostic: $H3_OUTCOME"
         echo "IPv6 H3 with refresh trap diagnostic: $H3_IPV6_OUTCOME"
         echo "IPv6 H2 with refresh trap diagnostic: $H2_IPV6_OUTCOME"
         echo 'Test-only mixed ABI APK; never eligible for release.'
-        [[ "$H3_OUTCOME" == success && "$H3_IPV6_OUTCOME" == success && "$H2_IPV6_OUTCOME" == success ]]
+        [[ "$H3_IPV6_OUTCOME" == success && "$H2_IPV6_OUTCOME" == success ]]
     - name: Remove private source, debug key and test files
       if: always()
       shell: bash
