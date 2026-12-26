@@ -1,0 +1,61 @@
+name: MiniRoute isolated disposable H2 interoperability proof
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-h2-interoperability-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: miniroute-h2-disposable-once
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      ${{ github.run_attempt == 1 && github.event.head_commit.message == 'test: one authorized disposable Cloudflare H2 interoperability proof [h2-once]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Checkout only private test-only H2 probe at immutable reviewed commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: '9515422e9e08a699a8685fc736bcf3ccf490b911'
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-prototype
+          sparse-checkout: miniroute-h2-livecheck
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal
+          rustup component add --toolchain 1.91.1 rustfmt
+      - name: Controlled local protocol and cryptographic negative checks; no provider contact
+        shell: bash
+        working-directory: private-prototype/miniroute-h2-livecheck
+        run: |
+          set -euo pipefail
+          if ! cargo +1.91.1 test --locked --all-targets --features live-probe > "$RUNNER_TEMP/h2-local.log" 2>&1; then
+            echo "H2 local compile/test gate failed; no network enrollment attempted."
+            grep -E '^error\[E[0-9]{4}\]|^test .* FAILED$' "$RUNNER_TEMP/h2-local.log" | grep -oE '^error\[E[0-9]{4}\]|FAILED$' | sort -u || true
+            exit 1
+          fi
+          grep -E '^test result: ok\.' "$RUNNER_TEMP/h2-local.log"
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_harness_h2.py' > "$RUNNER_TEMP/h2-python-test.log" 2>&1 || { echo "Disposable enrollment helper mock gate failed; no network enrollment attempted."; exit 1; }
+          echo "Disposable enrollment helper mock gate passed."
+          if ! cargo +1.91.1 build --locked --features live-probe --bin h2-cf-probe > "$RUNNER_TEMP/h2-build.log" 2>&1; then
+            echo "H2 disposable probe build gate failed; no network enrollment attempted."
+            exit 1
+          fi
+      - name: One authorized disposable personal enrollment; exact peer TCP443 + authenticated H2 IP proof; cleanup
+        shell: bash
+        working-directory: private-prototype/miniroute-h2-livecheck
+        run: |
+          set -euo pipefail
+          python3 scripts/one_test_enrollment_h2.py --i-authorize-one-disposable-enrollment --probe target/debug/h2-cf-probe
+      - name: Remove private source and logs
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$GITHUB_WORKSPACE/private-prototype"
+          rm -f "$RUNNER_TEMP/h2-local.log" "$RUNNER_TEMP/h2-build.log" "$RUNNER_TEMP/h2-python-test.log"
