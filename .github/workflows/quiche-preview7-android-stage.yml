@@ -167,7 +167,18 @@ jobs:
       run: |-
         set -euo pipefail
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
-        bash private-prototype/miniroute-ci/fixture-harness-h2-ipv6/android/run-android-fixture.sh --reuse-base --preconsent-refresh
+        # A narrowly classified pre-app helper-consent visibility failure
+        # can retry once, after verified isolated namespace cleanup. The same
+        # exact debug APK and immutable source are checked before both attempts.
+        if bash private-prototype/miniroute-ci/fixture-harness-h2-ipv6/android/run-android-fixture.sh --reuse-base --preconsent-refresh; then
+          :
+        else
+          rc=$?
+          [[ "$rc" == 75 ]] || exit "$rc"
+          echo 'Retrying the isolated fixture once after verified pre-app startup failure.'
+          python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
+          bash private-prototype/miniroute-ci/fixture-harness-h2-ipv6/android/run-android-fixture.sh --reuse-base --preconsent-refresh
+        fi
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
     - name: Fail closed unless ALL SIX independent visual and runtime gates passed
       if: ${{ !cancelled() && steps.base_build.outcome == 'success' }}
@@ -221,4 +232,4 @@ jobs:
     name: android-stage
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
 env:
-  MR_APPROVED_PRIVATE_SHA: a2bc09ecadea2777683c5d640b289c60888e0a93
+  MR_APPROVED_PRIVATE_SHA: 4d956c2d476c112e4dc1edbc2e084c07b82912da
