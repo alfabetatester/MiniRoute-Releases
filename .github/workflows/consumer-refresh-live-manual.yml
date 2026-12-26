@@ -14,7 +14,7 @@ concurrency:
   group: miniroute-consumer-refresh-once
   cancel-in-progress: false
 env:
-  MR_APPROVED_PRIVATE_SHA: 48d33e893a05b40aabe8d27be4a20e17bb7b8716
+  MR_APPROVED_PRIVATE_SHA: f699d66bc0e130f2c37f199e2157ffb0cbe2b2e5
 jobs:
   evidence:
     if: ${{ inputs.authorize_one_disposable_identity == true && github.run_attempt == 1 && github.ref == 'refs/heads/main' }}
