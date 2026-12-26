@@ -1,0 +1,71 @@
+# Manual promotion after visual inspection. Placeholders fail closed.
+name: MiniRoute Android 2.0.0-preview.6 reviewed promotion
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Promote the exact visually reviewed staged draft after validating its successful runtime gates
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mr2-preview-release
+  cancel-in-progress: false
+env:
+  MR_PROMOTION: '1'
+  MR_APPROVED_PRIVATE_SHA: "85ec58b2e4043b7f3c3170e27f592a97a0e31dda"
+  MR_REVIEWED_PRIVATE_SHA: "REVIEW_REQUIRED"
+  MR_REVIEWED_PUBLIC_SHA: "REVIEW_REQUIRED"
+  MR_REVIEWED_RUN_ID: "REVIEW_REQUIRED"
+  MR_REVIEWED_ATTEMPT: "REVIEW_REQUIRED"
+  MR_REVIEWED_RELEASE_ID: "REVIEW_REQUIRED"
+  MR_REVIEWED_PROVENANCE_ID: "REVIEW_REQUIRED"
+  MR_REVIEWED_PROVENANCE_SHA: "REVIEW_REQUIRED"
+  MR_REVIEWED_PROVENANCE_SIZE: "REVIEW_REQUIRED"
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout reviewed public promotion helper
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: release-preview6-consumer-tools
+      - name: Require immutable visual review pins and local helper tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$MR_REVIEWED_PRIVATE_SHA" =~ ^[0-9a-f]{40}$ && "$MR_REVIEWED_PRIVATE_SHA" == "$MR_APPROVED_PRIVATE_SHA" ]]
+          [[ "$MR_REVIEWED_PUBLIC_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$MR_REVIEWED_PROVENANCE_SHA" =~ ^[0-9a-f]{64}$ ]]
+          for n in "$MR_REVIEWED_RUN_ID" "$MR_REVIEWED_ATTEMPT" "$MR_REVIEWED_RELEASE_ID" "$MR_REVIEWED_PROVENANCE_ID" "$MR_REVIEWED_PROVENANCE_SIZE"; do [[ "$n" =~ ^[1-9][0-9]{0,20}$ ]]; done
+          (cd release-preview6-consumer-tools && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v)
+      - name: Provision pinned APK signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1); fi
+          [[ -x "$sdkmanager" ]]
+          (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) >/dev/null 2>&1
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'build-tools;35.0.0' >/dev/null
+      - name: Verify reviewed run provenance, sign exact payload, remove ALL temporary assets, and publish preview only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINIROUTE_BETA_KEYSTORE_B64: ${{ secrets.MINIROUTE_BETA_KEYSTORE_B64 }}
+          MINIROUTE_BETA_STORE_PASSWORD: ${{ secrets.MINIROUTE_BETA_STORE_PASSWORD }}
+          MINIROUTE_BETA_KEY_ALIAS: ${{ secrets.MINIROUTE_BETA_KEY_ALIAS }}
+          MINIROUTE_BETA_KEY_PASSWORD: ${{ secrets.MINIROUTE_BETA_KEY_PASSWORD }}
+          MINIROUTE_RULES_SIGNING_KEY: ${{ secrets.MINIROUTE_RULES_SIGNING_KEY }}
+        run: python3 release-preview6-consumer-tools/preview_android.py promote

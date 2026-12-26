@@ -1,5 +1,5 @@
 # Manual stage only: no release keys and no publication.
-name: MiniRoute Android 2.0.0-preview.6 stage and visual review (no publish)
+name: MiniRoute Android 2.0.0-preview.6 stage and visual review (no publish) (IPv6 experiment deferred; disabled)
 'on':
   workflow_dispatch:
     inputs:
@@ -223,6 +223,6 @@ jobs:
     permissions:
       contents: write
     name: android-stage
-    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    if: ${{ false }}
 env:
   MR_APPROVED_PRIVATE_SHA: 3750f101c344ae0ad2bc795d5d777a0f54851256

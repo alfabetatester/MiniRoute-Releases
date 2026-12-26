@@ -1,5 +1,5 @@
 # Manual promotion after visual inspection. Placeholders fail closed.
-name: MiniRoute Android 2.0.0-preview.6 reviewed promotion
+name: MiniRoute Android 2.0.0-preview.6 reviewed promotion (IPv6 experiment deferred; disabled)
 on:
   workflow_dispatch:
     inputs:
@@ -27,7 +27,7 @@ env:
   MR_REVIEWED_PROVENANCE_SIZE: "REVIEW_REQUIRED"
 jobs:
   promote:
-    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
