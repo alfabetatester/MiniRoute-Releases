@@ -1,0 +1,100 @@
+# Manual diagnostic only: no release secrets, source/diagnostic APK never uploaded.
+name: MiniRoute Android preview.4 isolated visual diagnostic
+'on':
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Run offline UI-only diagnostic; never publish
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: mr2-preview-release
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MR_APPROVED_PRIVATE_SHA: e8a6d21f05619d2adca5117869156df0828f945f
+    steps:
+    - name: Checkout pinned private implementation
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: alfabetatester/MiniRoute
+        ref: ${{ env.MR_APPROVED_PRIVATE_SHA }}
+        token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+        persist-credentials: false
+        path: private-prototype
+        sparse-checkout: |
+          miniroute-android2
+          miniroute-ci
+    - name: Provision Android SDK
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+        sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        if [[ ! -x "$sdkmanager" ]]; then
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)
+        fi
+        [[ -n "$sdkmanager" && -x "$sdkmanager" ]] || { echo "Android command-line SDK manager not found."; exit 1; }
+        sdklog="$RUNNER_TEMP/miniroute-android-sdk.log"
+        if ! (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) > "$sdklog" 2>&1; then
+          echo "Android SDK license setup failed."; tail -n 30 "$sdklog"; exit 1
+        fi
+        if ! "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' >> "$sdklog" 2>&1; then
+          echo "Android SDK installation failed."; tail -n 40 "$sdklog"; exit 1
+        fi
+        # Exact Ubuntu 24.04 runtime preflight confirmed libpulse.so.0 absent.
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libegl1 libglx0 libx11-6 libx11-xcb1 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-cursor0 libnss3 libasound2t64 libdbus-1-3 libfontconfig1 libvulkan1 mesa-vulkan-drivers
+        "$ANDROID_HOME/emulator/emulator" -version
+        if [[ ! -c /dev/kvm ]]; then echo "KVM not available; Android runtime smoke cannot be certified."; exit 1; fi
+        sudo chmod 666 /dev/kvm
+        "$ANDROID_HOME/emulator/emulator" -accel-check
+    - name: Compile and diagnose native Android UI only
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(git -C private-prototype rev-parse HEAD)" = "$MR_APPROVED_PRIVATE_SHA"
+        if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+        app="$GITHUB_WORKSPACE/private-prototype/miniroute-android2"
+        tmp="$RUNNER_TEMP/mr-ui-diagnostic"; mkdir -m 700 "$tmp"
+        tools="$ANDROID_HOME/build-tools/35.0.0"
+        apk="$tmp/preview3.apk"
+        curl -fsSL --retry 3 'https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-preview-v2.0.0-preview.3-51903393518-1/MiniRoute-Android-v2.0.0-preview.3.apk' -o "$apk"
+        printf '%s  %s\n' 'f3b8d8beef23cbb0b229438054a3970f92245e8a699780c52de316dffb137a18' "$apk" | sha256sum -c --status
+        "$tools/apksigner" verify --verbose --print-certs "$apk" > "$tmp/cert.txt"
+        python3 - "$tmp/cert.txt" <<'PY'
+        import re,sys
+        assert re.findall(r'^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$',open(sys.argv[1]).read(),re.M)==['fc720789ba27cd8dfb13010bd5e8b14408b15302d0d1f22599421c9f14cc335d']
+        PY
+        echo 'Verified immutable Preview3 native donor APK hash and signer.'
+        bash "$app/tools/fetch-kotlin.sh" > "$tmp/kotlin-fetch.log" 2>&1 || { echo 'Kotlin fetch failed'; exit 1; }
+        bash "$app/tools/build-android.sh" --compile-only > "$tmp/kotlin-build.log" 2>&1 || { echo 'Kotlin/DEX compilation failed'; exit 1; }
+        echo 'Current private Kotlin/DEX compilation passed.'
+        out="$app/build/android"
+        python3 - "$apk" "$out" <<'PY'
+        import sys,zipfile,pathlib
+        donor,out=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2])
+        allowed={'lib/x86_64/libminiroute_android.so','lib/x86_64/libc++_shared.so'}
+        with zipfile.ZipFile(donor) as old, zipfile.ZipFile(out/'unsigned.apk','a',compression=zipfile.ZIP_STORED) as new:
+            for f in sorted((out/'dex').glob('classes*.dex')): new.write(f,f.name)
+            assert old.namelist().count('lib/x86_64/libminiroute_android.so')==1
+            for n in allowed & set(old.namelist()):
+                assert old.namelist().count(n)==1
+                new.writestr(n,old.read(n))
+        PY
+        "$tools/zipalign" -f -P 16 4 "$out/unsigned.apk" "$tmp/unsigned.apk"
+        keytool -genkeypair -keystore "$tmp/debug.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=UI diagnostic only' > "$tmp/keygen.log" 2>&1
+        "$tools/apksigner" sign --ks "$tmp/debug.jks" --ks-pass pass:android --key-pass pass:android --out "$tmp/debug.apk" "$tmp/unsigned.apk"
+        "$tools/apksigner" verify "$tmp/debug.apk"
+        bash private-prototype/miniroute-ci/design-isolated-emulator.sh "$tmp/debug.apk" "$tmp/screens"
+    - name: Remove all diagnostic source, keys, screenshots and logs
+      if: always()
+      shell: bash
+      run: rm -rf "$GITHUB_WORKSPACE/private-prototype" "$RUNNER_TEMP/mr-ui-diagnostic" "$RUNNER_TEMP/miniroute-android-sdk.log"
