@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      MR_APPROVED_PRIVATE_SHA: 9d914c8fa56c24da58ddb1f4c1744cff2c2063dc
+      MR_APPROVED_PRIVATE_SHA: 796eca9fb14b79ae556896068c7026544edc718f
     steps:
     - name: Checkout pinned private implementation
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -126,7 +126,9 @@ jobs:
         if [[ "$code" == 0 ]]; then
           gate=0
           timeout 240 bash private-prototype/miniroute-ci/design-emulator-smoke.sh "$tmp/screens" > "$tmp/gate.log" 2>&1 || gate=$?
-          echo "Design gate exit=$gate"; [[ "$gate" == 0 ]] || code=1
+          echo "Design gate exit=$gate"
+          grep -E '^MR_DESIGN_PHASE=(offline-initial|offline-confirmed|display-configured|light-theme|light-launched|light-ui-tree|light-screenshot|light-scroll|light-scroll-return|dark-theme|dark-launched|dark-ui-tree|dark-screenshot|dark-scroll|dark-scroll-return|compare-themes|restore-display|complete)$|^MR_DESIGN_OFFLINE_TIMEOUT$' "$tmp/gate.log" || true
+          [[ "$gate" == 0 ]] || code=1
         fi
         "$ADB" logcat -d -b crash -v brief > "$tmp/crash.log" 2>/dev/null || true
         python3 - "$tmp/crash.log" <<'PY'
