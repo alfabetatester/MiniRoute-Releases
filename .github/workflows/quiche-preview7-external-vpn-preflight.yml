@@ -13,7 +13,7 @@ concurrency:
   group: mr2-preview-release
   cancel-in-progress: false
 env:
-  MR_APPROVED_PRIVATE_SHA: "158549a849aa470414c2b17a982731ec03e631a4"
+  MR_APPROVED_PRIVATE_SHA: "2a732a3d6e5f7eaf460333f566d5edc26a8c6cb6"
 jobs:
   preflight:
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
