@@ -275,4 +275,4 @@ jobs:
         CERT_SIZE: ${{ needs.sign.outputs.cert_size }}
       run: python3 release-preview3-network-tools/preview_android.py publish
 env:
-  MR_APPROVED_PRIVATE_SHA: eb0831925521ac81b400e7055b16c5fce43dfce1
+  MR_APPROVED_PRIVATE_SHA: 7a66967a6e871cad325809a736edeed62e8b5a46
