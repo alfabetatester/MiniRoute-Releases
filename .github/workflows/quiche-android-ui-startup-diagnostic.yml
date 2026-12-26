@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      MR_APPROVED_PRIVATE_SHA: f8e50853da0e5d19045ac63bf534670dd7e46133
+      MR_APPROVED_PRIVATE_SHA: 9d914c8fa56c24da58ddb1f4c1744cff2c2063dc
     steps:
     - name: Checkout pinned private implementation
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -133,7 +133,13 @@ jobs:
         import re,sys
         x=open(sys.argv[1]).read()
         matches=re.findall(r'(?m)(?:Caused by:\s*|\)?:?\s*)((?:java|android|kotlin|org\.miniroute\.quiche)\.[\w.$]*(?:Exception|Error))(?=[:\s]|$)',x)
+        frames=re.findall(r'\bat (org\.miniroute\.quiche\.[\w.$]+)\([\w.$]+:(\d+)\)',x)
         methods=re.findall(r'\bat (org\.miniroute\.quiche\.[\w.$]+)\(',x)
+        framework=re.findall(r'\bat ((?:com\.android\.internal\.policy|android\.view|android\.widget)\.[\w.$]+)\(',x)
+        print('First app source line='+ (frames[0][1] if frames else 'unavailable'))
+        print('First framework method='+ (framework[0] if framework else 'unavailable'))
+        if 'getInsetsController' in x: print('Framework insets controller mentioned')
+        if 'null object reference' in x: print('Exception message category=null object reference')
         print('Crash class='+ (matches[-1] if matches else 'none detected'))
         print('First app stack method='+ (methods[0] if methods else 'none detected'))
         if matches: sys.exit(2)
