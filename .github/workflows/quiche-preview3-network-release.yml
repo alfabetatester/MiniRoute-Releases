@@ -1,0 +1,278 @@
+# Contingency draft: exact private source pin required, do not dispatch before parent approval.
+name: MiniRoute Android 2.0.0-preview.3 network-only explicit tested release
+'on':
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Publish network-only Android preview.3 after required isolated H3 and H3→H2 runtime gates pass
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: mr2-preview-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+      latest_id: ${{ steps.draft.outputs.latest_id }}
+      tag: ${{ steps.draft.outputs.tag }}
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        sparse-checkout: release-preview3-network-tools
+    - name: Require reviewed immutable release pin and verify helper locally
+      shell: bash
+      run: |-
+        set -euo pipefail
+        [[ "$MR_APPROVED_PRIVATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'Do not dispatch until reviewed preview.3 private commit is pinned.'; exit 1; }
+        (cd release-preview3-network-tools && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v)
+    - name: Create unique authenticated unpublished draft
+      id: draft
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 release-preview3-network-tools/preview_android.py create
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - name: Checkout reviewed public release tooling
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        path: release-tools
+        sparse-checkout: release-preview3-network-tools
+    - name: Checkout pinned private implementation
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: alfabetatester/MiniRoute
+        ref: ${{ env.MR_APPROVED_PRIVATE_SHA }}
+        token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+        persist-credentials: false
+        path: private-prototype
+        sparse-checkout: |
+          rust-core
+          miniroute-h2-transport
+          miniroute-enrollment
+          miniroute-policy-core
+          miniroute-direct-prototype
+          miniroute-update-core
+          miniroute-android2
+          miniroute-ci
+    - name: Require reviewed preview package and private source
+      shell: bash
+      run: |-
+        set -euo pipefail
+        test "$(git -C private-prototype rev-parse HEAD)" = "$MR_APPROVED_PRIVATE_SHA"
+        python3 - <<'PYCHECK'
+        from pathlib import Path
+        import xml.etree.ElementTree as ET
+        p=ET.parse('private-prototype/miniroute-android2/src/main/AndroidManifest.xml').getroot(); a='{http://schemas.android.com/apk/res/android}'
+        assert p.attrib['package']=='org.miniroute.quiche' and p.attrib[a+'versionName']=='2.0.0-preview.3' and p.attrib[a+'versionCode']=='20003'
+        assert '2.0.0-preview.3' in Path('private-prototype/miniroute-android2/tests/updater/UpdateSafetyInstrumentation.java').read_text()
+        PYCHECK
+        [[ -f private-prototype/miniroute-h2-transport/Cargo.toml ]] || { echo "Required shared MASQUE H2 transport crate is not present in the immutable private commit; refusing build."; exit 1; }
+        [[ -f private-prototype/miniroute-ci/fixture-harness-h2/android/run-android-fixture.sh ]] || { echo "Required H3-to-H2 fixture is not present in the immutable private commit; refusing build."; exit 1; }
+    - name: Install pinned Rust toolchain
+      run: |
+        rustup toolchain install 1.91.1 --profile minimal
+        rustup component add --toolchain 1.91.1 rustfmt
+        rustup target add --toolchain 1.91.1 aarch64-linux-android x86_64-linux-android
+    - name: Provision Android SDK and native toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+        sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        if [[ ! -x "$sdkmanager" ]]; then
+          sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)
+        fi
+        [[ -n "$sdkmanager" && -x "$sdkmanager" ]] || { echo "Android command-line SDK manager not found."; exit 1; }
+        sdklog="$RUNNER_TEMP/miniroute-android-sdk.log"
+        if ! (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) > "$sdklog" 2>&1; then
+          echo "Android SDK license setup failed."; tail -n 30 "$sdklog"; exit 1
+        fi
+        if ! "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' >> "$sdklog" 2>&1; then
+          echo "Android SDK installation failed."; tail -n 40 "$sdklog"; exit 1
+        fi
+        # Exact Ubuntu 24.04 runtime preflight confirmed libpulse.so.0 absent.
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libegl1 libglx0 libx11-6 libx11-xcb1 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-cursor0 libnss3 libasound2t64 libdbus-1-3 libfontconfig1 libvulkan1 mesa-vulkan-drivers
+        "$ANDROID_HOME/emulator/emulator" -version
+        if [[ ! -c /dev/kvm ]]; then echo "KVM not available; Android runtime smoke cannot be certified."; exit 1; fi
+        sudo chmod 666 /dev/kvm
+        "$ANDROID_HOME/emulator/emulator" -accel-check
+    - name: Require isolated namespace capability
+      shell: bash
+      run: |
+        set -euo pipefail
+        testns="mr-fixture-preflight-$GITHUB_RUN_ID-$$"
+        if ! sudo ip netns add "$testns"; then echo 'Fixture unavailable: hosted runner cannot create isolated netns.'; exit 1; fi
+        trap 'sudo ip netns del "$testns" >/dev/null 2>&1 || true' EXIT
+        sudo ip -n "$testns" link set lo up
+        [[ -z "$(sudo ip -n "$testns" route show default)" ]]
+        [[ -z "$(sudo ip -n "$testns" -6 route show default)" ]]
+    - name: Build, sign temporary debug APK, and run offline platform checks
+      shell: bash
+      env:
+        MR_FIXTURE_REUSE: '1'
+      run: bash private-prototype/miniroute-ci/ci-android.sh
+      id: base_build
+    - name: Required isolated production TUN fixture using verified same-job APK/key
+      id: h3_fixture
+      shell: bash
+      run: bash private-prototype/miniroute-ci/fixture-harness/android/run-android-fixture.sh --reuse-base
+    - name: Required isolated H3-to-H2 fallback fixture on same verified APK
+      id: h2_fixture
+      shell: bash
+      run: |-
+        set -euo pipefail
+        fixture=private-prototype/miniroute-ci/fixture-harness-h2/android/run-android-fixture.sh
+        [[ -f "$fixture" ]] || { echo 'Required H3-to-H2 fixture unavailable; no release.'; exit 1; }
+        bash "$fixture" --reuse-base
+        python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
+      if: ${{ !cancelled() && steps.base_build.outcome == 'success' }}
+    - name: Fail closed unless BOTH independent runtime fixtures passed
+      shell: bash
+      env:
+        H3_OUTCOME: ${{ steps.h3_fixture.outcome }}
+        H2_OUTCOME: ${{ steps.h2_fixture.outcome }}
+      run: |-
+        set -euo pipefail
+        [[ "$H3_OUTCOME" == success && "$H2_OUTCOME" == success ]] || { echo 'Both required runtime fixtures must pass; no staging or signing.'; exit 1; }
+        echo 'Both independent H3 and H2 runtime gates passed.'
+      if: ${{ !cancelled() && steps.base_build.outcome == 'success' }}
+    - name: Preserve exact fixture-tested payload and remove private build tree
+      shell: bash
+      run: |-
+        set -euo pipefail
+        python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
+        stage="$RUNNER_TEMP/preview-release-stage"
+        mkdir -m 700 "$stage"
+        cp private-prototype/miniroute-android2/build/android/aligned-unsigned.apk "$stage/candidate-android-unsigned.apk"
+        cp "$RUNNER_TEMP/miniroute-ci-android/miniroute-ci.apk" "$stage/tested-debug.apk"
+        rm -rf private-prototype "$RUNNER_TEMP/miniroute-ci-android"
+    - name: Stage candidate from exact tested payload; no publication
+      id: stage
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DRAFT_ID: ${{ needs.prepare.outputs.release_id }}
+      run: |-
+        set -euo pipefail
+        stage="$RUNNER_TEMP/preview-release-stage"
+        python3 release-tools/release-preview3-network-tools/preview_android.py stage "$stage/candidate-android-unsigned.apk" --debug "$stage/tested-debug.apk"
+        rm -rf "$stage"
+    - name: Remove private source, temporary signing keys and logs
+      if: always()
+      shell: bash
+      run: |-
+        rm -rf "$GITHUB_WORKSPACE/private-prototype" "$RUNNER_TEMP/miniroute-ci-android"
+        rm -f "$RUNNER_TEMP/miniroute-android-sdk.log"
+
+        rm -rf "$RUNNER_TEMP/preview-release-stage" release-tools
+    needs:
+    - prepare
+    permissions:
+      contents: write
+    outputs:
+      asset_id: ${{ steps.stage.outputs.asset_id }}
+      sha: ${{ steps.stage.outputs.sha }}
+      size: ${{ steps.stage.outputs.size }}
+  sign:
+    needs:
+    - prepare
+    - android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      apk_id: ${{ steps.sign.outputs.apk_id }}
+      apk_sha: ${{ steps.sign.outputs.apk_sha }}
+      apk_size: ${{ steps.sign.outputs.apk_size }}
+      manifest_id: ${{ steps.sign.outputs.manifest_id }}
+      manifest_sha: ${{ steps.sign.outputs.manifest_sha }}
+      manifest_size: ${{ steps.sign.outputs.manifest_size }}
+      sig_id: ${{ steps.sign.outputs.sig_id }}
+      sig_sha: ${{ steps.sign.outputs.sig_sha }}
+      sig_size: ${{ steps.sign.outputs.sig_size }}
+      sums_id: ${{ steps.sign.outputs.sums_id }}
+      sums_sha: ${{ steps.sign.outputs.sums_sha }}
+      sums_size: ${{ steps.sign.outputs.sums_size }}
+      cert_id: ${{ steps.sign.outputs.cert_id }}
+      cert_sha: ${{ steps.sign.outputs.cert_sha }}
+      cert_size: ${{ steps.sign.outputs.cert_size }}
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        sparse-checkout: release-preview3-network-tools
+    - name: Provision pinned APK signing tools
+      run: |-
+        set -euo pipefail
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" >/dev/null
+    - name: Sign exact staged Android APK and detached preview-only manifest
+      id: sign
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DRAFT_ID: ${{ needs.prepare.outputs.release_id }}
+        LATEST_ID: ${{ needs.prepare.outputs.latest_id }}
+        ANDROID_ID: ${{ needs.android.outputs.asset_id }}
+        ANDROID_SHA: ${{ needs.android.outputs.sha }}
+        ANDROID_SIZE: ${{ needs.android.outputs.size }}
+        MINIROUTE_BETA_KEYSTORE_B64: ${{ secrets.MINIROUTE_BETA_KEYSTORE_B64 }}
+        MINIROUTE_BETA_STORE_PASSWORD: ${{ secrets.MINIROUTE_BETA_STORE_PASSWORD }}
+        MINIROUTE_BETA_KEY_ALIAS: ${{ secrets.MINIROUTE_BETA_KEY_ALIAS }}
+        MINIROUTE_BETA_KEY_PASSWORD: ${{ secrets.MINIROUTE_BETA_KEY_PASSWORD }}
+        MINIROUTE_RULES_SIGNING_KEY: ${{ secrets.MINIROUTE_RULES_SIGNING_KEY }}
+      run: python3 release-preview3-network-tools/preview_android.py sign
+  publish:
+    needs:
+    - prepare
+    - android
+    - sign
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        sparse-checkout: release-preview3-network-tools
+    - name: Audit exact draft assets; remove unsigned staging only; prerelease publication
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DRAFT_ID: ${{ needs.prepare.outputs.release_id }}
+        LATEST_ID: ${{ needs.prepare.outputs.latest_id }}
+        ANDROID_ID: ${{ needs.android.outputs.asset_id }}
+        ANDROID_SHA: ${{ needs.android.outputs.sha }}
+        ANDROID_SIZE: ${{ needs.android.outputs.size }}
+        APK_ID: ${{ needs.sign.outputs.apk_id }}
+        APK_SHA: ${{ needs.sign.outputs.apk_sha }}
+        APK_SIZE: ${{ needs.sign.outputs.apk_size }}
+        MANIFEST_ID: ${{ needs.sign.outputs.manifest_id }}
+        MANIFEST_SHA: ${{ needs.sign.outputs.manifest_sha }}
+        MANIFEST_SIZE: ${{ needs.sign.outputs.manifest_size }}
+        SIG_ID: ${{ needs.sign.outputs.sig_id }}
+        SIG_SHA: ${{ needs.sign.outputs.sig_sha }}
+        SIG_SIZE: ${{ needs.sign.outputs.sig_size }}
+        SUMS_ID: ${{ needs.sign.outputs.sums_id }}
+        SUMS_SHA: ${{ needs.sign.outputs.sums_sha }}
+        SUMS_SIZE: ${{ needs.sign.outputs.sums_size }}
+        CERT_ID: ${{ needs.sign.outputs.cert_id }}
+        CERT_SHA: ${{ needs.sign.outputs.cert_sha }}
+        CERT_SIZE: ${{ needs.sign.outputs.cert_size }}
+      run: python3 release-preview3-network-tools/preview_android.py publish
+env:
+  MR_APPROVED_PRIVATE_SHA: eb0831925521ac81b400e7055b16c5fce43dfce1
