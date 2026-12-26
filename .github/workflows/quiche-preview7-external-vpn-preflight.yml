@@ -1,4 +1,4 @@
-name: MiniRoute isolated external VPN capability preflight (no native build or publication)
+name: MiniRoute isolated external VPN kernel pin preflight (no publication)
 'on':
   workflow_dispatch:
     inputs:
@@ -13,12 +13,12 @@ concurrency:
   group: mr2-preview-release
   cancel-in-progress: false
 env:
-  MR_APPROVED_PRIVATE_SHA: "3114960f91842698178d4ffae44a2d7de377ad2f"
+  MR_APPROVED_PRIVATE_SHA: "616a9b0cbe15d62f8f333778efcd9e46f2a1cc5c"
 jobs:
   preflight:
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 14
     steps:
     - name: Require immutable diagnostic source pin
       shell: bash
@@ -52,7 +52,7 @@ jobs:
         if ! (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) > "$sdklog" 2>&1; then
           echo "Android SDK license setup failed."; exit 1
         fi
-        if ! "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' >> "$sdklog" 2>&1; then
+        if ! "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' 'ndk;28.2.13676358' >> "$sdklog" 2>&1; then
           echo "Android SDK installation failed."; exit 1
         fi
         # Exact Ubuntu 24.04 runtime preflight confirmed libpulse.so.0 absent.
