@@ -1,4 +1,4 @@
-name: MiniRoute isolated disposable H2 interoperability proof
+name: MiniRoute isolated disposable H2 interoperability proof (completed; disabled)
 on:
   push:
     branches: [main]
@@ -10,8 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: >-
-      ${{ github.run_attempt == 1 && github.event.head_commit.message == 'test: one authorized disposable Cloudflare H2 interoperability proof [h2-once]' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
