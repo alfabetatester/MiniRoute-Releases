@@ -127,9 +127,13 @@ jobs:
         MR_FIXTURE_REUSE: '1'
       run: bash private-prototype/miniroute-ci/ci-android.sh
     - name: Required isolated production TUN fixture using verified same-job APK/key
+      id: h3_fixture
+      continue-on-error: true
       shell: bash
       run: bash private-prototype/miniroute-ci/fixture-harness/android/run-android-fixture.sh --reuse-base
     - name: Required isolated H3-to-H2 fallback fixture on same verified APK
+      id: h2_fixture
+      continue-on-error: true
       shell: bash
       run: |-
         set -euo pipefail
@@ -137,6 +141,15 @@ jobs:
         [[ -f "$fixture" ]] || { echo 'Required H3-to-H2 fixture unavailable; no release.'; exit 1; }
         bash "$fixture" --reuse-base
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
+    - name: Fail closed unless BOTH independent runtime fixtures passed
+      shell: bash
+      env:
+        H3_OUTCOME: ${{ steps.h3_fixture.outcome }}
+        H2_OUTCOME: ${{ steps.h2_fixture.outcome }}
+      run: |-
+        set -euo pipefail
+        [[ "$H3_OUTCOME" == success && "$H2_OUTCOME" == success ]] || { echo 'Both required runtime fixtures must pass; no staging or signing.'; exit 1; }
+        echo 'Both independent H3 and H2 runtime gates passed.'
     - name: Preserve exact fixture-tested payload and remove private build tree
       shell: bash
       run: |-
@@ -261,4 +274,4 @@ jobs:
         CERT_SIZE: ${{ needs.sign.outputs.cert_size }}
       run: python3 release-preview2-tools/preview_android.py publish
 env:
-  MR_APPROVED_PRIVATE_SHA: eff740d1da06dec5ad8e6521ed77343a25ddfd56
+  MR_APPROVED_PRIVATE_SHA: dc57e7ebc4f52973a61fcf212ddd252303727254
