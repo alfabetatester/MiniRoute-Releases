@@ -138,7 +138,16 @@ jobs:
         fixture=private-prototype/miniroute-ci/fixture-harness-h2/android/run-android-fixture.sh
         [[ -f "$fixture" ]] || { echo 'Required H3-to-H2 fixture unavailable; no release.'; exit 1; }
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
-        bash "$fixture" --reuse-base
+        # Only a verified pre-app readiness timeout (exit75) permits one fresh
+        # isolated fixture, preserving the exact same candidate APK and signer.
+        if bash "$fixture" --reuse-base; then
+          :
+        else
+          status=$?
+          [[ "$status" == 75 ]] || exit "$status"
+          python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
+          bash "$fixture" --reuse-base
+        fi
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
     - name: Required isolated enrolled alternate H3 fixture
       id: h3_alt_fixture
@@ -232,4 +241,4 @@ jobs:
     name: android-stage
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
 env:
-  MR_APPROVED_PRIVATE_SHA: 5f9090657392a18944877bc3e7d9a612e071d612
+  MR_APPROVED_PRIVATE_SHA: 7fca58c3ef76d9008e7034fdd355f365ebc6a936
