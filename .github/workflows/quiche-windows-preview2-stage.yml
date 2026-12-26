@@ -1,0 +1,119 @@
+# Windows-only candidate, immutable private source, no public promotion.
+name: MiniRoute Windows 2.0.0-preview.2 native draft stage
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-windows-preview2-stage.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mr2-windows-preview2-stage
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact private implementation
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: 6025ed811972bd294dbfd8b17d60edeb6940fe58
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-prototype
+          sparse-checkout: |
+            rust-core
+            miniroute-h2-transport
+            miniroute-enrollment
+            miniroute-policy-core
+            miniroute-direct-prototype
+            miniroute-update-core
+            miniroute-windows2
+            miniroute-ci
+      - name: Require immutable source and native H2 gate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git -C private-prototype rev-parse HEAD).Trim() -ne '6025ed811972bd294dbfd8b17d60edeb6940fe58') { throw 'Private pin mismatch' }
+          if (!(Select-String -LiteralPath 'private-prototype/miniroute-ci/ci-windows.ps1' -Pattern 'MR_WINDOWS_H2_PREVIEW' -Quiet)) { throw 'H2 preview build gate missing' }
+      - name: Prepare pinned Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          rustup target add --toolchain 1.91.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          rustup component add --toolchain 1.91.1 rustfmt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Native linked H3/H2 tests, signed policy, Wintun and scoped WFP/GUI
+        shell: pwsh
+        env:
+          MR_WINDOWS_H2_PREVIEW: '1'
+          MR_PREVIEW_DEFAULT_ONLY: '1'
+        run: |
+          Remove-Item Env:MINIROUTE_STABLE_VERSION -ErrorAction SilentlyContinue
+          & "$env:GITHUB_WORKSPACE/private-prototype/miniroute-ci/ci-windows.ps1"
+      - name: Package exact tested Windows executable; remove private source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $bundle=Join-Path $env:RUNNER_TEMP 'miniroute-ci-windows\bundle'
+          $stage=Join-Path $env:RUNNER_TEMP 'windows-preview2-stage'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $bundle 'wintun.dll')).Status -ne 'Valid') { throw 'Wintun authenticode failed' }
+          $proof=Get-Content -LiteralPath (Join-Path $bundle 'self-test-result.txt')
+          foreach($item in @('stage=h2_scoped_transition_ok','stage=wintun_transmit_ok','stage=wintun_receive_ok','stage=isolated_cleanup_ok')) { if($item -notin $proof){throw 'Missing isolated runtime proof'} }
+          $zip=Join-Path $stage 'MiniRoute-Windows-v2.0.0-preview.2-x64.zip'
+          @'
+          import hashlib, pathlib, sys, zipfile
+          root=pathlib.Path(sys.argv[1]).resolve(); dest=pathlib.Path(sys.argv[2]); readme=pathlib.Path(sys.argv[3])
+          entries=[(root/'miniroute-windows2.exe','miniroute-windows2.exe'),(root/'wintun.dll','wintun.dll')]
+          entries += [(p,'licenses/'+p.relative_to(root/'licenses').as_posix()) for p in (root/'licenses').rglob('*') if p.is_file()]
+          with zipfile.ZipFile(dest,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              for p,n in entries:
+                  if p.is_symlink() or not p.resolve().is_relative_to(root) or not p.is_file():raise RuntimeError('Unsafe bundle')
+                  z.write(p,n)
+              z.writestr('README.md',readme.read_bytes())
+              z.writestr('SHA256SUMS.txt',''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+n+'\n' for p,n in entries[:2]))
+          with zipfile.ZipFile(dest) as z:
+              if z.testzip() is not None or not {'miniroute-windows2.exe','wintun.dll','README.md','SHA256SUMS.txt'}.issubset(z.namelist()):raise RuntimeError('ZIP verification failed')
+              if any(z.read(n)[:2]!=b'MZ' for n in ('miniroute-windows2.exe','wintun.dll')):raise RuntimeError('Windows PE shape invalid')
+          print('Exact native Windows ZIP validated.')
+          '@ | python.exe - $bundle $zip 'private-prototype/miniroute-windows2/README.md'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $digest=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$digest  MiniRoute-Windows-v2.0.0-preview.2-x64.zip" | Set-Content -Encoding ascii (Join-Path $stage 'SHA256SUMS')
+          Remove-Item -LiteralPath 'private-prototype', "$env:RUNNER_TEMP/miniroute-ci-windows" -Recurse -Force
+      - name: Stage owner-only draft (never publish or change stable)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $repo='alfabetatester/MiniRoute-Releases'
+          $tag="mr2-windows-preview-v2.0.0-preview.2-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $stage=Join-Path $env:RUNNER_TEMP 'windows-preview2-stage'
+          $zip=Join-Path $stage 'MiniRoute-Windows-v2.0.0-preview.2-x64.zip'
+          $notes="Owner review only; unpublished Windows test candidate from private source 6025ed811972bd294dbfd8b17d60edeb6940fe58. Native H3/H2 local tests, signed policy, scoped WFP/Wintun cleanup and disconnected GUI passed. No live carrier/IPv6/global kill-switch proof. Session guard is dynamic and restores ordinary networking on a failed connection; protection ends on exit. EXE unsigned, Wintun signed. No public promotion."
+          & gh release create $tag $zip (Join-Path $stage 'SHA256SUMS') --repo $repo --target $env:GITHUB_SHA --draft --prerelease --title 'MiniRoute Windows 2.0.0-preview.2 (review)' --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw 'Draft staging failed' }
+          $raw=& gh release view $tag --repo $repo --json isDraft,isPrerelease,assets,url
+          if ($LASTEXITCODE -ne 0) { throw 'Draft verification failed' }
+          $r=$raw|ConvertFrom-Json
+          if (!$r.isDraft -or !$r.isPrerelease -or $r.assets.Count -ne 2) { throw 'Unexpected release state' }
+          $asset=@($r.assets|Where-Object {$_.name -eq 'MiniRoute-Windows-v2.0.0-preview.2-x64.zip'})
+          if ($asset.Count -ne 1 -or $asset[0].size -ne (Get-Item -LiteralPath $zip).Length) { throw 'Draft ZIP size mismatch' }
+          Write-Output "Owner-only draft confirmed: $($r.url)"
+          Write-Output "ZIP SHA256: $((Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant())"
+      - name: Remove private source and temporary files
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($p in @("$env:GITHUB_WORKSPACE/private-prototype","$env:RUNNER_TEMP/miniroute-ci-windows","$env:RUNNER_TEMP/windows-preview2-stage")) {
+            if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Recurse -Force}
+          }
