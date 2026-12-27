@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 4fda14c3001ee57997b7159377f0f6d1e8c5ef75
+          ref: 51b353a3520b21b4a86c33faa61cf30b5b3156eb
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-ui
@@ -78,7 +78,7 @@ jobs:
                   Start-Sleep -Seconds 1;$p.Refresh()
                   if($p.HasExited){
                       Write-Output ("Native UI exit code: "+$p.ExitCode)
-                      Get-Content -LiteralPath "$root/stderr.log" -ErrorAction SilentlyContinue|Where-Object {$_ -match 'panicked at|stack overflow|non-unwinding|invalid|attempt to|overflow|index out of bounds|assertion failed|access violation|^thread' }|Select-Object -First 12
+                      Get-Content -LiteralPath "$root/stderr.log" -ErrorAction SilentlyContinue|Where-Object {$_ -match 'panicked at|stack overflow|non-unwinding|invalid|attempt to|overflow|index out of bounds|assertion failed|access violation|Native Spectra .* failed|^thread' }|Select-Object -First 12
                       throw 'Native UI did not launch'
                   }
                   if($p.MainWindowHandle -ne 0 -and $p.MainWindowTitle -like 'MiniRoute 2.0*'){$found=$true;break}
