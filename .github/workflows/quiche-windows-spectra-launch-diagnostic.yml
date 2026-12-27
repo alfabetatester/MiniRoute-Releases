@@ -1,0 +1,94 @@
+name: MiniRoute native Win32 Spectra launch diagnostic
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-windows-spectra-launch-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact private UI
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: 4fda14c3001ee57997b7159377f0f6d1e8c5ef75
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-ui
+          sparse-checkout: miniroute-windows2
+      - name: Compile exact native UI with inert worker and updater
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'spectra-ui-diagnostic'
+          New-Item -ItemType Directory -Force -Path "$root/src"|Out-Null
+          Copy-Item -LiteralPath 'private-ui/miniroute-windows2/src/ui.rs' -Destination "$root/src/ui.rs"
+          Copy-Item -LiteralPath 'private-ui/miniroute-windows2/build.rs' -Destination "$root/build.rs"
+          Copy-Item -LiteralPath 'private-ui/miniroute-windows2/scripts/spectra-smoke.ps1' -Destination "$root/spectra-smoke.ps1"
+          @'
+          [package]
+          name="miniroute-windows2"
+          version="0.1.0"
+          edition="2021"
+          [features]
+          h2-preview=[]
+          [dependencies]
+          windows-sys={version="=0.59.0",features=["Win32_Foundation","Win32_Graphics_Gdi","Win32_System_LibraryLoader","Win32_System_Registry","Win32_UI_WindowsAndMessaging"]}
+          '@ | Set-Content -LiteralPath "$root/Cargo.toml" -Encoding ascii
+          @'
+          #![windows_subsystem = "windows"]
+          mod ipc {
+           pub const PREP:u8=1;pub const CONNECT:u8=2;pub const CONNECTED:u8=3;pub const STOPPING:u8=4;pub const STOPPED:u8=5;pub const FAILED:u8=6;pub const LOCKED:u8=7;pub const RECONNECT_REQUIRED:u8=8;
+           #[derive(PartialEq,Eq,Clone,Copy)]pub enum WorkerMode{Connect,Recover,Reconnect}
+           pub struct Child;impl Child{ pub fn spawn(_:WorkerMode)->Result<Self,()>{Err(())} pub fn stop(&self)->Result<(),()>{Ok(())}pub fn poll(&mut self)->Result<Option<u8>,()>{Ok(None)}pub fn ended(&self)->bool{true} }
+          }
+          mod update_ui{#[derive(Default)]pub struct UpdateUi;impl UpdateUi{pub fn tick(&mut self,_:bool){} pub fn cancel_transition(&mut self){} pub fn click(&mut self,_:bool){}pub fn banner(&self)->Option<String>{None}pub fn installed_label()->Option<&'static str>{Some("2.0.0")}}}
+          mod ui;
+          fn main(){
+             use windows_sys::Win32::System::LibraryLoader::{SetDefaultDllDirectories,LOAD_LIBRARY_SEARCH_SYSTEM32};
+             if unsafe {SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)}==0{std::process::exit(2)}
+             ui::run()
+          }
+          '@ | Set-Content -LiteralPath "$root/src/main.rs" -Encoding ascii
+          # Actual SDK resource compiler is required, as in production.
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsRoot=(& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath|Select-Object -First 1)
+          & (Join-Path $vsRoot 'Common7/Tools/Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation *> "$root/vs.log"
+          if (!(Get-Command rc.exe -ErrorAction SilentlyContinue)){throw 'SDK rc missing'}
+          rustup toolchain install 1.91.1 --profile minimal *> "$root/toolchain.log"
+          if($LASTEXITCODE -ne 0){throw 'Toolchain unavailable'}
+          $env:CARGO_TERM_COLOR='never'
+          & cargo.exe +1.91.1 build --manifest-path "$root/Cargo.toml" --release --features h2-preview *> "$root/build.log"
+          if($LASTEXITCODE -ne 0){Get-Content "$root/build.log"|Where-Object {$_ -match '^error\[|^error:'};throw 'UI diagnostic build failure'}
+      - name: Launch exact UI and classify process exit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'spectra-ui-diagnostic'
+          $exe=Join-Path $root 'target/release/miniroute-windows2.exe'
+          $env:RUST_BACKTRACE='1'
+          $p=Start-Process -FilePath $exe -WorkingDirectory $root -RedirectStandardError "$root/stderr.log" -RedirectStandardOutput "$root/stdout.log" -PassThru
+          try{
+              $found=$false
+              for($i=0;$i -lt 15;$i++){
+                  Start-Sleep -Seconds 1;$p.Refresh()
+                  if($p.HasExited){
+                      Write-Output ("Native UI exit code: "+$p.ExitCode)
+                      Get-Content -LiteralPath "$root/stderr.log" -ErrorAction SilentlyContinue|Where-Object {$_ -match 'panicked at|stack overflow|non-unwinding|invalid|attempt to|overflow|index out of bounds|assertion failed|access violation|^thread' }|Select-Object -First 12
+                      throw 'Native UI did not launch'
+                  }
+                  if($p.MainWindowHandle -ne 0 -and $p.MainWindowTitle -like 'MiniRoute 2.0*'){$found=$true;break}
+              }
+              if(!$found){throw 'Native UI title/window unavailable'}
+              Write-Output 'Native exact Spectra UI launched with inert network API.'
+          }finally{if(!$p.HasExited){if(!$p.CloseMainWindow() -or !$p.WaitForExit(10000)){$p.Kill();$p.WaitForExit(10000)|Out-Null}}}
+          & "$root/spectra-smoke.ps1" -Exe $exe -Output "$root/screenshots"
+      - name: Clean transient private diagnostic
+        if: always()
+        shell: pwsh
+        run: |
+          foreach($p in @("$env:GITHUB_WORKSPACE/private-ui","$env:RUNNER_TEMP/spectra-ui-diagnostic")){if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Force -Recurse}}
