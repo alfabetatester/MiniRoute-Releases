@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 4fda14c3001ee57997b7159377f0f6d1e8c5ef75
+          ref: 51b353a3520b21b4a86c33faa61cf30b5b3156eb
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-overlay
@@ -48,9 +48,9 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if ((git -C private-prototype rev-parse HEAD).Trim() -ne '6025ed811972bd294dbfd8b17d60edeb6940fe58') { throw 'Private base pin mismatch' }
-          if ((git -C private-overlay rev-parse HEAD).Trim() -ne '4fda14c3001ee57997b7159377f0f6d1e8c5ef75') { throw 'Private overlay pin mismatch' }
+          if ((git -C private-overlay rev-parse HEAD).Trim() -ne '51b353a3520b21b4a86c33faa61cf30b5b3156eb') { throw 'Private overlay pin mismatch' }
           $paths=[ordered]@{
-            'miniroute-windows2/src/ui.rs'='7c0c3b49bfd381fb5f93c18d69192efc5cc41fed'
+            'miniroute-windows2/src/ui.rs'='42859bc47ede81d76ead5e1fe2f765ebacc55604'
             'miniroute-windows2/src/update_ui.rs'='0c95917a52cbbd2cbfc3020caecdba0d418c8493'
             'miniroute-windows2/build.rs'='fe3f9087f4b9fd84e47c9cc154fff2a8f2a8ffd3'
             'miniroute-windows2/README.md'='3daf66babd9b5652153cd338f649e9471c9fe219'
@@ -148,7 +148,7 @@ jobs:
           run=int(os.environ['GITHUB_RUN_ID']);attempt=int(os.environ['GITHUB_RUN_ATTEMPT'])
           provenance={
             'schema':1,'platform':'windows-x64','version':'2.0.0','stage_tag':f'mr2-stable-windows-stage-{run}-{attempt}',
-            'source_base':'6025ed811972bd294dbfd8b17d60edeb6940fe58','source_overlay':'4fda14c3001ee57997b7159377f0f6d1e8c5ef75',
+            'source_base':'6025ed811972bd294dbfd8b17d60edeb6940fe58','source_overlay':'51b353a3520b21b4a86c33faa61cf30b5b3156eb',
             'public_sha':os.environ['GITHUB_SHA'],'run_id':run,'run_attempt':attempt,
             'native_gates':dict.fromkeys(('linked_h3_h2','windows_live','scoped_wfp','h2_scoped_transition','wintun_transmit','wintun_receive','isolated_cleanup','ui_dark','ui_light','stable_capability'),True),
             'wintun':{'authenticode':'Valid','sha256':digest(dll)},
