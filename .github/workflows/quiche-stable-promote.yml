@@ -1,5 +1,5 @@
 # Manual combined promotion only. Every pin must match root-reviewed draft assets.
-name: MiniRoute 2.0.0 reviewed stable release
+name: MiniRoute 2.0.0 exact signed draft recovery
 'on':
   workflow_dispatch:
     inputs:
@@ -16,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 env:
   MR_PROMOTION: '1'
+  MR_FINAL_TARGET_SHA: '63560480296b00402d9d41a2fa5f4cc68fe80b1f'
   MR_APPROVED_PRIVATE_SHA: 'ee9fef82791527f0d55ddcba30911a3875db8034'
   MR_REVIEWED_PRIVATE_SHA: 'ee9fef82791527f0d55ddcba30911a3875db8034'
   MR_REVIEWED_PUBLIC_SHA: 'e701b905c7d33ea8a2291d9c4ba434918efa3c19'
@@ -104,17 +105,12 @@ jobs:
           [[ -x "$sdkmanager" ]]
           (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) >/dev/null 2>&1
           "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'build-tools;35.0.0' >/dev/null
-      - name: Verify both exact native review drafts, sign, publish stable only and verify client index
+      - name: Reverify exact existing signed draft, publish same release and verify client index
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          MINIROUTE_BETA_KEYSTORE_B64: ${{ secrets.MINIROUTE_BETA_KEYSTORE_B64 }}
-          MINIROUTE_BETA_STORE_PASSWORD: ${{ secrets.MINIROUTE_BETA_STORE_PASSWORD }}
-          MINIROUTE_BETA_KEY_ALIAS: ${{ secrets.MINIROUTE_BETA_KEY_ALIAS }}
-          MINIROUTE_BETA_KEY_PASSWORD: ${{ secrets.MINIROUTE_BETA_KEY_PASSWORD }}
-          MINIROUTE_RULES_SIGNING_KEY: ${{ secrets.MINIROUTE_RULES_SIGNING_KEY }}
           MR_STABLE_INDEX_VERIFIER: ${{ runner.temp }}/stable-native-verifier/debug/examples/stable_index_probe
-        run: PYTHONDONTWRITEBYTECODE=1 python3 release-stable-tools/stable_publish.py
+        run: PYTHONDONTWRITEBYTECODE=1 python3 release-stable-tools/stable_recover.py
       - name: Remove private source and temporary verifier
         if: always()
         shell: bash

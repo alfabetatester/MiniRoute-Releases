@@ -188,7 +188,7 @@ def signed_index(d,apk,windows):
 
 def final_release(rid,*,draft):
     r=a.api('GET',f'/releases/{rid}')
-    req(r.get('id')==rid and r.get('tag_name')==TAG and r.get('target_commitish')==a.env('GITHUB_SHA') and r.get('draft') is draft and r.get('prerelease') is False,'Final release identity/state changed')
+    req(r.get('id')==rid and r.get('tag_name')==TAG and r.get('target_commitish')==os.environ.get('MR_FINAL_TARGET_SHA',a.env('GITHUB_SHA')) and r.get('draft') is draft and r.get('prerelease') is False,'Final release identity/state changed')
     return r
 
 def check_inventory(r,metas):
