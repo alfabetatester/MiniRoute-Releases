@@ -1,0 +1,188 @@
+# Windows 2.0.0 stable review stage, exact proven network base + reviewed UI-only overlay.
+name: MiniRoute Windows 2.0.0 native stable draft stage
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-windows-stable-2-stage.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mr2-windows-stable-stage
+  cancel-in-progress: false
+jobs:
+  windows-stage:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout proven Windows engine
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: 6025ed811972bd294dbfd8b17d60edeb6940fe58
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-prototype
+          sparse-checkout: |
+            rust-core
+            miniroute-h2-transport
+            miniroute-enrollment
+            miniroute-policy-core
+            miniroute-direct-prototype
+            miniroute-update-core
+            miniroute-windows2
+            miniroute-ci
+      - name: Checkout reviewed Windows UI overlay
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: 4fda14c3001ee57997b7159377f0f6d1e8c5ef75
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-overlay
+          sparse-checkout: miniroute-windows2
+      - name: Require immutable base and approved UI overlay
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git -C private-prototype rev-parse HEAD).Trim() -ne '6025ed811972bd294dbfd8b17d60edeb6940fe58') { throw 'Private base pin mismatch' }
+          if ((git -C private-overlay rev-parse HEAD).Trim() -ne '4fda14c3001ee57997b7159377f0f6d1e8c5ef75') { throw 'Private overlay pin mismatch' }
+          $paths=[ordered]@{
+            'miniroute-windows2/src/ui.rs'='7c0c3b49bfd381fb5f93c18d69192efc5cc41fed'
+            'miniroute-windows2/src/update_ui.rs'='0c95917a52cbbd2cbfc3020caecdba0d418c8493'
+            'miniroute-windows2/build.rs'='fe3f9087f4b9fd84e47c9cc154fff2a8f2a8ffd3'
+            'miniroute-windows2/README.md'='3daf66babd9b5652153cd338f649e9471c9fe219'
+            'miniroute-windows2/scripts/spectra-smoke.ps1'='4a7ddd0ac0d383f56ac2b9122a5fc4ebc9a5ce57'
+          }
+          foreach($path in $paths.Keys) {
+            # Validate Git object itself (checkout on Windows may use CRLF); copy raw reviewed blob preserving exact bytes.
+            $object=(git -C private-overlay rev-parse "HEAD:$path").Trim()
+            if($object -ne $paths[$path]){throw 'Unexpected overlay Git object'}
+            $source=Join-Path 'private-overlay' $path
+            $dest=Join-Path 'private-prototype' $path
+            if(!(Test-Path -LiteralPath $source -PathType Leaf)){throw 'Missing reviewed overlay file'}
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+            Copy-Item -LiteralPath $source -Destination $dest -Force
+            # Normalize working tree offset only through Git's path-aware filter before checking exact blob.
+            if((git -C private-prototype hash-object --path="$path" "$path").Trim() -ne $paths[$path]){throw 'Overlay bytes mismatch'}
+          }
+          Remove-Item -LiteralPath 'private-overlay' -Recurse -Force
+          $changed=@(git -C private-prototype diff --name-only; git -C private-prototype ls-files --others --exclude-standard)
+          if(@($changed | Where-Object {$_ -notin $paths.Keys}).Count -ne 0 -or $changed.Count -ne $paths.Count){throw 'Non-UI private source change detected'}
+      - name: Prepare pinned Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          rustup target add --toolchain 1.91.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          rustup component add --toolchain 1.91.1 rustfmt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Native linked H3/H2 tests, signed policy, Wintun and scoped WFP/GUI
+        shell: pwsh
+        env:
+          MR_WINDOWS_H2_PREVIEW: '1'
+          MR_PREVIEW_DEFAULT_ONLY: '1'
+          MINIROUTE_WINDOWS_STABLE_RELEASE: '1'
+          MINIROUTE_STABLE_VERSION: '2.0.0'
+        run: |
+          $ErrorActionPreference='Stop'
+          & "$env:GITHUB_WORKSPACE/private-prototype/miniroute-ci/ci-windows.ps1"
+          $log=Join-Path $env:RUNNER_TEMP 'miniroute-ci-windows/windows-live-tests.log'
+          foreach($test in @('stable_h2_requires_explicit_canonical_release_capability','clock_tracks_connected_edges_only','clock_never_wraps_hours','buttons_stay_in_view_at_minimum_and_high_dpi')){
+              if(!(Select-String -LiteralPath $log -Pattern ("test .*"+$test+" \.\.\. ok") -Quiet)){throw 'Required stable/UI model test missing'}
+          }
+          Write-Output 'Stable capability and timer/resize tests verified.'
+      - name: Capture real native Spectra window without connecting
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $bundle=Join-Path $env:RUNNER_TEMP 'miniroute-ci-windows/bundle'
+          $stage=Join-Path $env:RUNNER_TEMP 'windows-stable-stage'
+          & "$env:GITHUB_WORKSPACE/private-prototype/miniroute-windows2/scripts/spectra-smoke.ps1" -Exe (Join-Path $bundle 'miniroute-windows2.exe') -Output $stage
+      - name: Package exact tested stable Windows executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $bundle=Join-Path $env:RUNNER_TEMP 'miniroute-ci-windows/bundle'
+          $stage=Join-Path $env:RUNNER_TEMP 'windows-stable-stage'
+          $proof=Get-Content -LiteralPath (Join-Path $bundle 'self-test-result.txt')
+          foreach($item in @('stage=scoped_wfp_ok','stage=h2_scoped_transition_ok','stage=udp_readiness_ok','stage=wintun_created','stage=isolated_test_route_ok','stage=wintun_readiness_ok','stage=wintun_transmit_ok','stage=wintun_receive_ok','stage=isolated_cleanup_ok')) { if($item -notin $proof){throw 'Missing native proof'} }
+          if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $bundle 'wintun.dll')).Status -ne 'Valid') { throw 'Wintun authenticode failed' }
+          if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $bundle 'miniroute-windows2.exe')).Status -ne 'NotSigned') { throw 'Unexpected EXE Authenticode status' }
+          @'
+          import hashlib, pathlib, sys, zipfile, stat, struct, os, json
+          root=pathlib.Path(sys.argv[1]).resolve(); stage=pathlib.Path(sys.argv[2]).resolve(); readme=pathlib.Path(sys.argv[3])
+          def digest(b):return hashlib.sha256(b).hexdigest()
+          def fileinfo(p):return {'sha256':digest(p.read_bytes()),'size':p.stat().st_size}
+          def pe(b):
+              o=struct.unpack_from('<I',b,60)[0]
+              return b[:2]==b'MZ' and b[o:o+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,o+4)[0]==0x8664
+          zipname='MiniRoute-Windows-v2.0.0-x64.zip'
+          dest=stage/zipname
+          entries=[(root/'miniroute-windows2.exe','miniroute-windows2.exe'),(root/'wintun.dll','wintun.dll')]
+          entries += [(p,'licenses/'+p.relative_to(root/'licenses').as_posix()) for p in (root/'licenses').rglob('*') if p.is_file()]
+          with zipfile.ZipFile(dest,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              for p,n in entries:
+                  if p.is_symlink() or not p.resolve().is_relative_to(root) or not p.is_file():raise RuntimeError('Unsafe bundle')
+                  z.write(p,n)
+              z.writestr('README.md',readme.read_bytes())
+              z.writestr('SHA256SUMS.txt',''.join(digest(p.read_bytes())+'  '+n+'\n' for p,n in entries[:2]))
+          with zipfile.ZipFile(dest) as z:
+              names=z.namelist()
+              fixed={'miniroute-windows2.exe','wintun.dll','README.md','SHA256SUMS.txt'}
+              req={'licenses/Wintun-0.14.1/LICENSE.txt','licenses/OISD/OISD-LICENSE.txt','licenses/OISD/OISD-NOTICE.md','licenses/cargo-licenses.json','licenses/cargo/quiche-0.30.2/COPYING','licenses/cargo/boring-sys-5.7.2/deps/boringssl/LICENSE'}
+              if z.testzip() is not None or len(names)!=len(set(n.casefold() for n in names)) or not fixed|req<=set(names):raise RuntimeError('ZIP inventory verification failed')
+              if any(n not in fixed and not n.startswith('licenses/') for n in names):raise RuntimeError('Unexpected ZIP entry')
+              if any(n.startswith('/') or '\\' in n or any(v in ('','.','..') for v in n.split('/')) or stat.S_ISLNK(z.getinfo(n).external_attr>>16) for n in names):raise RuntimeError('Unsafe member')
+              exe=z.read('miniroute-windows2.exe'); dll=z.read('wintun.dll')
+              if not pe(exe) or not pe(dll):raise RuntimeError('Windows AMD64 PE validation failed')
+              if digest(dll)!='e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce':raise RuntimeError('Wintun mismatch')
+              if z.read('SHA256SUMS.txt').decode().splitlines()!=[digest(exe)+'  miniroute-windows2.exe',digest(dll)+'  wintun.dll']:raise RuntimeError('ZIP member hashes invalid')
+              if b'--recover-network' not in z.read('README.md'):raise RuntimeError('Recovery documentation absent')
+          (stage/'SHA256SUMS').write_text(digest(dest.read_bytes())+'  '+zipname+'\n',encoding='ascii',newline='\n')
+          files={n:fileinfo(stage/n) for n in (zipname,'SHA256SUMS','spectra-windows-dark.png','spectra-windows-light.png')}
+          if any(not (stage/n).read_bytes().startswith(b'\x89PNG\r\n\x1a\n') for n in ('spectra-windows-dark.png','spectra-windows-light.png')):raise RuntimeError('Screenshot format failed')
+          run=int(os.environ['GITHUB_RUN_ID']);attempt=int(os.environ['GITHUB_RUN_ATTEMPT'])
+          provenance={
+            'schema':1,'platform':'windows-x64','version':'2.0.0','stage_tag':f'mr2-stable-windows-stage-{run}-{attempt}',
+            'source_base':'6025ed811972bd294dbfd8b17d60edeb6940fe58','source_overlay':'4fda14c3001ee57997b7159377f0f6d1e8c5ef75',
+            'public_sha':os.environ['GITHUB_SHA'],'run_id':run,'run_attempt':attempt,
+            'native_gates':dict.fromkeys(('linked_h3_h2','windows_live','scoped_wfp','h2_scoped_transition','wintun_transmit','wintun_receive','isolated_cleanup','ui_dark','ui_light','stable_capability'),True),
+            'wintun':{'authenticode':'Valid','sha256':digest(dll)},
+            'exe':{'authenticode':'NotSigned','sha256':digest(exe),'size':len(exe)},'assets':files
+          }
+          (stage/'windows-provenance.json').write_text(json.dumps(provenance,sort_keys=True,separators=(',',':'))+'\n',encoding='utf-8',newline='\n')
+          print('Exact native stable Windows ZIP validated; package SHA256 '+files[zipname]['sha256'])
+          '@ | python.exe - $bundle $stage 'private-prototype/miniroute-windows2/README.md'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item -LiteralPath 'private-prototype', "$env:RUNNER_TEMP/miniroute-ci-windows" -Recurse -Force
+      - name: Stage owner-only Windows draft with provenance
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $repo='alfabetatester/MiniRoute-Releases'
+          $tag="mr2-stable-windows-stage-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $stage=Join-Path $env:RUNNER_TEMP 'windows-stable-stage'
+          $names=@('MiniRoute-Windows-v2.0.0-x64.zip','SHA256SUMS','windows-provenance.json','spectra-windows-dark.png','spectra-windows-light.png')
+          $files=@($names|ForEach-Object{Join-Path $stage $_})
+          & gh release create $tag @files --repo $repo --target $env:GITHUB_SHA --draft --prerelease --title 'MiniRoute Windows 2.0.0 (owner review)' --notes 'Owner review only; native Windows 2.0.0 candidate, no public promotion. Exact SHA256 and provenance. Real carrier/physical PC not verified; session guard only; EXE unsigned.'
+          if ($LASTEXITCODE -ne 0) { throw 'Windows candidate draft staging failed' }
+          $r=(& gh release view $tag --repo $repo --json isDraft,isPrerelease,assets,url)|ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$r.isDraft -or !$r.isPrerelease -or $r.assets.Count -ne 5) { throw 'Unexpected Windows draft state' }
+          foreach($name in $names){
+              $a=@($r.assets|Where-Object {$_.name -eq $name})
+              if($a.Count -ne 1 -or $a[0].size -ne (Get-Item -LiteralPath (Join-Path $stage $name)).Length){throw 'Draft asset mismatch'}
+          }
+          Write-Output "Owner-only Windows draft confirmed: $($r.url)"
+      - name: Remove private source and temporary files
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($p in @("$env:GITHUB_WORKSPACE/private-prototype","$env:GITHUB_WORKSPACE/private-overlay","$env:RUNNER_TEMP/miniroute-ci-windows","$env:RUNNER_TEMP/windows-stable-stage")) {
+            if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Recurse -Force}
+          }
