@@ -311,7 +311,7 @@ def promote():
         r=release(rid);req(len(r['assets'])==5 and {a['name'] for a in r['assets']}==FINAL,'Temporary/debug/screenshots remain in draft')
         for a in final.values():by_id(r,a['id'],a)
         req(latest()==EXPECTED_STABLE_ID,'Stable release changed before publication')
-        notes='Предварительная версия только для Android. Добавлена поддержка подтверждённых профилем IPv6-адресов Cloudflare, обновление личного профиля и диагностика доступного маршрута. Проверены обе архитектуры APK, светлая и тёмная темы, сценарии IPv4 и IPv6 через H3/H2 и обновление профиля в изолированной среде. Работа в сети конкретного оператора не гарантирована. Установите APK поверх 2.0.0-preview.6 без удаления данных. Windows и стабильный релиз без изменений.'
+        notes='Предварительная версия для Android. Улучшена совместимость подключения, добавлена поддержка подтверждённых профилем IPv6-адресов и безопасное уточнение параметров сохранённого профиля без новой регистрации. Проверены обе архитектуры APK, светлая и тёмная темы, восстановление соединения и защита трафика в изолированных тестах. Работа в сети конкретного оператора пока не подтверждена. Установите поверх предыдущей версии без удаления данных. Стабильный релиз без изменений.'
         api('PATCH',f'/releases/{rid}',{'draft':False,'prerelease':True,'make_latest':'false','name':f'MiniRoute {VERSION}','body':notes})
         r=release(rid,draft=False);req(latest()==EXPECTED_STABLE_ID and len(r['assets'])==5 and {a['name'] for a in r['assets']}==FINAL,'Published metadata mismatch')
         for a in final.values():by_id(r,a['id'],a)
