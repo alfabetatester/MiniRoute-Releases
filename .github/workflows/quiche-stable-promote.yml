@@ -1,0 +1,123 @@
+# Manual combined promotion only. Every pin must match root-reviewed draft assets.
+name: MiniRoute 2.0.0 reviewed stable release
+'on':
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Publish exactly the reviewed Android and Windows candidates and signed stable index; preserve legacy Latest
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mr2-stable-publish
+  cancel-in-progress: false
+env:
+  MR_PROMOTION: '1'
+  MR_APPROVED_PRIVATE_SHA: 'ee9fef82791527f0d55ddcba30911a3875db8034'
+  MR_REVIEWED_PRIVATE_SHA: 'ee9fef82791527f0d55ddcba30911a3875db8034'
+  MR_REVIEWED_PUBLIC_SHA: 'e701b905c7d33ea8a2291d9c4ba434918efa3c19'
+  MR_REVIEWED_RUN_ID: '52175682508'
+  MR_REVIEWED_ATTEMPT: '1'
+  MR_REVIEWED_RELEASE_ID: '500053856'
+  MR_REVIEWED_PROVENANCE_ID: '954683394'
+  MR_REVIEWED_PROVENANCE_SHA: '556d1eaec553cbe096b6a925c103ee779244c622c25788950a0f6f7d5e55bc6d'
+  MR_REVIEWED_PROVENANCE_SIZE: '2013'
+  MR_VISUAL_PUBLIC_SHA: '97767c759229c4a5cd9bd6c1d38be5c0d19132ee'
+  MR_VISUAL_RUN_ID: '52179332473'
+  MR_VISUAL_ATTEMPT: '1'
+  MR_VISUAL_RELEASE_ID: '500064174'
+  MR_VISUAL_PROVENANCE_ID: '954732884'
+  MR_VISUAL_PROVENANCE_SIZE: '1384'
+  MR_VISUAL_PROVENANCE_SHA: 'f555d72ba6c87f57f26b08a2944a7e9881878a845229f75fe7f575eced39c93c'
+  MR_VISUAL_DARK_SHA: 'f5e89910cbbabd53935ec73ca1c04ef1223c79d7baf3790d79cb8d9e73a9c04d'
+  MR_VISUAL_LIGHT_SHA: '3a20cf53e0ea9e6c12db6330937c91cbd67a86b16b68c2e4441de9fb45d8823d'
+  MR_WINDOWS_PUBLIC_SHA: '63ffe94a4d6941e3c5c187de6018149fd4375e52'
+  MR_WINDOWS_RUN_ID: '52178933298'
+  MR_WINDOWS_ATTEMPT: '1'
+  MR_WINDOWS_RELEASE_ID: '500075834'
+  MR_WINDOWS_PROVENANCE_ID: '954794605'
+  MR_WINDOWS_PROVENANCE_SIZE: '1261'
+  MR_WINDOWS_PROVENANCE_SHA: 'b3c0d55ae62003e636c33f6d7df4d9158fbeaa1ad846371b74ec9f5b4a4c6dd4'
+  MR_WINDOWS_DARK_SHA: '08bd06623e296763516d0301ea2e5d857052118770775fffcf27aecf0a22cce7'
+  MR_WINDOWS_LIGHT_SHA: '17486526d4d1dd08160181e27732dfa66192ed71a42bd69682a377478b47262e'
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout reviewed public combined release helper
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: release-stable-tools
+      - name: Require immutable review pins and local helper tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$MR_APPROVED_PRIVATE_SHA" == "$MR_REVIEWED_PRIVATE_SHA" ]]
+          for n in "$MR_REVIEWED_PRIVATE_SHA" "$MR_REVIEWED_PUBLIC_SHA" "$MR_WINDOWS_PUBLIC_SHA" "$MR_VISUAL_PUBLIC_SHA"; do [[ "$n" =~ ^[0-9a-f]{40}$ ]]; done
+          for n in "$MR_REVIEWED_PROVENANCE_SHA" "$MR_VISUAL_PROVENANCE_SHA" "$MR_VISUAL_DARK_SHA" "$MR_VISUAL_LIGHT_SHA" "$MR_WINDOWS_PROVENANCE_SHA" "$MR_WINDOWS_DARK_SHA" "$MR_WINDOWS_LIGHT_SHA"; do [[ "$n" =~ ^[0-9a-f]{64}$ ]]; done
+          for n in "$MR_REVIEWED_RUN_ID" "$MR_REVIEWED_ATTEMPT" "$MR_REVIEWED_RELEASE_ID" "$MR_REVIEWED_PROVENANCE_ID" "$MR_REVIEWED_PROVENANCE_SIZE" "$MR_VISUAL_RUN_ID" "$MR_VISUAL_ATTEMPT" "$MR_VISUAL_RELEASE_ID" "$MR_VISUAL_PROVENANCE_ID" "$MR_VISUAL_PROVENANCE_SIZE" "$MR_WINDOWS_RUN_ID" "$MR_WINDOWS_ATTEMPT" "$MR_WINDOWS_RELEASE_ID" "$MR_WINDOWS_PROVENANCE_ID" "$MR_WINDOWS_PROVENANCE_SIZE"; do [[ "$n" =~ ^[1-9][0-9]{0,20}$ ]]; done
+          (cd release-stable-tools && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v)
+      - name: Checkout the exact deployed production stable verifier
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: ${{ env.MR_APPROVED_PRIVATE_SHA }}
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-update-source
+          sparse-checkout: miniroute-update-core
+      - name: Build exact native stable index verifier without signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git -C private-update-source rev-parse HEAD)" == "$MR_APPROVED_PRIVATE_SHA" ]]
+          rustup toolchain install 1.91.1 --profile minimal
+          root=private-update-source/miniroute-update-core
+          mkdir -p "$root/examples"
+          [[ ! -e "$root/examples/stable_index_probe.rs" ]]
+          cp release-stable-tools/stable_index_probe.rs "$root/examples/stable_index_probe.rs"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/stable-native-verifier" CARGO_BUILD_JOBS=2 CARGO_TERM_COLOR=never
+          logfile="$RUNNER_TEMP/stable-verifier-build.log"
+          if ! cargo +1.91.1 build --locked --manifest-path "$root/Cargo.toml" --example stable_index_probe >"$logfile" 2>&1; then
+            echo 'Exact private native stable verifier build failed; diagnostics withheld.'
+            exit 1
+          fi
+          [[ -x "$CARGO_TARGET_DIR/debug/examples/stable_index_probe" ]]
+          echo 'Exact production stable verifier built.'
+      - name: Provision pinned APK signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then export JAVA_HOME="$JAVA_HOME_17_X64"; export PATH="$JAVA_HOME/bin:$PATH"; fi
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1); fi
+          [[ -x "$sdkmanager" ]]
+          (set +o pipefail; yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses) >/dev/null 2>&1
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'build-tools;35.0.0' >/dev/null
+      - name: Verify both exact native review drafts, sign, publish stable only and verify client index
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINIROUTE_BETA_KEYSTORE_B64: ${{ secrets.MINIROUTE_BETA_KEYSTORE_B64 }}
+          MINIROUTE_BETA_STORE_PASSWORD: ${{ secrets.MINIROUTE_BETA_STORE_PASSWORD }}
+          MINIROUTE_BETA_KEY_ALIAS: ${{ secrets.MINIROUTE_BETA_KEY_ALIAS }}
+          MINIROUTE_BETA_KEY_PASSWORD: ${{ secrets.MINIROUTE_BETA_KEY_PASSWORD }}
+          MINIROUTE_RULES_SIGNING_KEY: ${{ secrets.MINIROUTE_RULES_SIGNING_KEY }}
+          MR_STABLE_INDEX_VERIFIER: ${{ runner.temp }}/stable-native-verifier/debug/examples/stable_index_probe
+        run: PYTHONDONTWRITEBYTECODE=1 python3 release-stable-tools/stable_publish.py
+      - name: Remove private source and temporary verifier
+        if: always()
+        shell: bash
+        run: |
+          rm -rf private-update-source "$RUNNER_TEMP/stable-native-verifier"
+          rm -f "$RUNNER_TEMP/stable-verifier-build.log"
