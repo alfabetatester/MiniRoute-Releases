@@ -1,57 +1,79 @@
-<div align="center">
+<p align="center">
+  <img src="docs/images/miniroute-spectra.svg" width="100%" alt="MiniRoute 2.0 · Spectra">
+</p>
 
-# MiniRoute
+<h1 align="center">MiniRoute 2.0</h1>
+<p align="center"><b>Одно приложение. Две платформы. Один стиль.</b></p>
+<p align="center">Защищённое подключение, фильтрация рекламы и трекеров, автоматические обновления правил.</p>
 
-**Свободный доступ. Защищённое соединение. Минимум настроек.**
-
-![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
-![Release](https://img.shields.io/github/v/release/alfabetatester/MiniRoute-Releases?style=flat-square&color=168BE8)
-![License](https://img.shields.io/badge/License-GPL--3.0-168BE8?style=flat-square)
-
-[**Скачать MiniRoute**](https://github.com/alfabetatester/MiniRoute-Releases/releases/latest)
-
-</div>
+<p align="center">
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Android-v2.0.0.apk"><b>⬇ Скачать для Android</b></a>
+  &nbsp; • &nbsp;
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Windows-v2.0.0-x64.zip"><b>⬇ Скачать для Windows</b></a>
+</p>
+<p align="center">
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/mr2-stable-v2.0.0">Релиз 2.0.0 и контрольные суммы</a>
+  &nbsp; • &nbsp; <a href="https://t.me/alfabetatester">Telegram</a>
+</p>
 
 ---
-
-## О приложении
-
-MiniRoute — VPN для Android с автоматическим подбором способа подключения, защищённым DNS и встроенной фильтрацией трафика. Приложение объединяет сетевые функции в минималистичном интерфейсе: достаточно нажать одну кнопку.
 
 ## Возможности
 
-| Функция | Описание |
-| --- | --- |
-| 🌐 VPN | Автоматический выбор транспорта и восстановление соединения |
-| 🔓 Доступ к ресурсам | Адаптация к сетевым ограничениям и DPI |
-| 🛡️ Защищённый DNS | DNS-over-HTTPS для перехваченных DNS-запросов |
-| 🚫 Фильтрация | Блокировка рекламных и отслеживающих доменов |
-| 🇷🇺 Маршрутизация | Российские домены и исключения направляются напрямую |
-| 🔄 Обновления | Ежедневное обновление правил и уведомления о новых версиях приложения |
-| 🎨 Интерфейс | Sky Blue Liquid Glass, светлая и тёмная темы |
+- **Одно нажатие.** Подключение без ручной настройки профилей.
+- **Защищённое соединение.** Шифрование трафика и проверка доступности защищённого канала.
+- **Чистый интернет.** DNS-фильтрация рекламы, трекеров и известных нежелательных доменов.
+- **Актуальные правила.** Автоматическая проверка обновлений при подключении; при сбое загрузки сохраняются проверенные правила.
+- **Spectra.** Согласованные светлая и тёмная темы, анимация состояния и таймер активного подключения.
 
-## Установка
+## Android
 
-1. Скачайте APK из [последнего стабильного релиза](https://github.com/alfabetatester/MiniRoute-Releases/releases/latest).
-2. При необходимости разрешите установку приложений из выбранного источника.
-3. Откройте MiniRoute и подтвердите системный запрос на подключение VPN.
+**Требования:** Android 8.0 и новее, ARM64 или x86-64.
 
-**Требования:** Android 7.0 и новее, ARM64 или ARMv7.
+<p align="center">
+  <img src="docs/screenshots/android-dark.webp" width="260" alt="MiniRoute Android, тёмная тема: фрагмент главного экрана">
+  &nbsp;
+  <img src="docs/screenshots/android-light.webp" width="260" alt="MiniRoute Android, светлая тема: фрагмент главного экрана">
+</p>
 
-## Обновления и безопасность
+[**Скачать APK**](https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Android-v2.0.0.apk)
 
-Каждая новая сборка проходит автоматические проверки. Успешные сборки автоматически публикуются в стабильном канале без обязательного предварительного тестирования на физическом устройстве. APK подписывается постоянным сертификатом, а контрольная сумма SHA-256 публикуется вместе с релизом. Стабильные обновления доступны через уведомления приложения; установка требует подтверждения Android.
+1. Скачайте APK и установите его. Если Android попросит разрешение на установку из выбранного источника, подтвердите его.
+2. Откройте MiniRoute, нажмите «Подключить» и подтвердите запрос системы на VPN.
+3. Правила применяются автоматически. Для поддерживаемых российских HTTPS-сервисов используется выборочная прямая маршрутизация.
 
-Для системной защиты от подключения без VPN используйте режим Always-on VPN с блокировкой соединений без VPN. Доступность ресурсов зависит от сети, а фильтрация DNS не блокирует все виды рекламы.
+При обновлении с предварительной версии MiniRoute 2 устанавливайте APK поверх приложения, без очистки данных. Если у вас MiniRoute 1.x, версия 2 устанавливается отдельно; сначала отключите VPN в старом клиенте.
 
-## Лицензия
+## Windows
 
-GPL-3.0. Обязательные сведения об авторстве и лицензиях сторонних компонентов сохраняются. [Лицензия и сведения об авторстве OISD Big](licenses/OISD-NOTICE.md). Предоставление соответствующего исходного кода для распространяемых сборок необходимо согласно условиям лицензии.
+**Требования:** Windows 10 (2004 и новее) или Windows 11, x64.
+
+<p align="center">
+  <img src="docs/screenshots/windows-dark.webp" width="540" alt="MiniRoute Windows, тёмная тема">
+</p>
+<p align="center">
+  <img src="docs/screenshots/windows-light.webp" width="540" alt="MiniRoute Windows, светлая тема">
+</p>
+
+[**Скачать ZIP**](https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Windows-v2.0.0-x64.zip)
+
+1. Распакуйте весь архив в отдельную папку, не перемещая EXE отдельно от остальных файлов.
+2. Запустите `miniroute-windows2.exe` и подтвердите системный запрос.
+3. Нажмите «Подключить». При первой регистрации примите условия сервиса и подтвердите запрос Windows на разрешения.
+
+Это первый выпуск Windows 2.0: поддерживается IPv4, прямая маршрутизация по списку пока недоступна. При завершении приложения или сбое обычный интернет может продолжить работу без VPN-защиты; постоянная системная блокировка не заявляется. EXE не имеет подписи Authenticode: перед запуском сверяйте SHA-256 архива с релизом и не отключайте защитные средства. Нативные проверки пройдены, работа в конкретной сети требует проверки на вашем ПК.
+
+## Обновления и защита
+
+MiniRoute 2 проверяет подписанные обновления. Перед установкой вручную сверяйте контрольную сумму из релиза. Доступность ресурсов зависит от сети; DNS-фильтрация не может удалить рекламу, которая загружается с того же домена, что и содержание сайта. Для дополнительной защиты Android предусмотрена системная настройка «Блокировать подключения без VPN».
+
+> Метка GitHub **Latest** пока оставлена за версией 1.39 для совместимости со старым клиентом. Для MiniRoute 2 используйте ссылки выше.
 
 ---
 
-<div align="center">
-
-**MiniRoute** · [Релизы](https://github.com/alfabetatester/MiniRoute-Releases/releases) · [Telegram](https://t.me/alphabetatester)
-
-</div>
+<p align="center">
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/mr2-stable-v2.0.0">Релиз MiniRoute 2.0</a> ·
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases">История версий</a> ·
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/v1.39">Архив 1.39</a> ·
+  <a href="licenses/OISD-NOTICE.md">Лицензии и уведомления</a>
+</p>
