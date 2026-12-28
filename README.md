@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/mr2-stable-v2.0.0">Релиз 2.0.0 и контрольные суммы</a>
-  &nbsp; • &nbsp; <a href="https://t.me/alfabetatester">Telegram</a>
+  &nbsp; • &nbsp; <a href="https://t.me/alphabetatester">Telegram @alphabetatester</a>
 </p>
 
 ---
