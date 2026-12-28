@@ -7,12 +7,12 @@
 <p align="center">Защищённое подключение, фильтрация рекламы и трекеров, автоматические обновления правил.</p>
 
 <p align="center">
-  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Android-v2.0.0.apk"><b>⬇ Скачать для Android</b></a>
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.1/MiniRoute-Android-v2.0.1.apk"><b>⬇ Скачать для Android</b></a>
   &nbsp; • &nbsp;
-  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Windows-v2.0.0-x64.zip"><b>⬇ Скачать для Windows</b></a>
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.1/MiniRoute-Windows-v2.0.1-x64.zip"><b>⬇ Скачать для Windows</b></a>
 </p>
 <p align="center">
-  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/mr2-stable-v2.0.0">Релиз 2.0.0 и контрольные суммы</a>
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/mr2-stable-v2.0.1">Релиз 2.0.1 и контрольные суммы</a>
   &nbsp; • &nbsp; <a href="https://t.me/alphabetatester">Telegram @alphabetatester</a>
 </p>
 
@@ -36,7 +36,7 @@
   <img src="docs/screenshots/android-light.webp" width="260" alt="MiniRoute Android, светлая тема: фрагмент главного экрана">
 </p>
 
-[**Скачать APK**](https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Android-v2.0.0.apk)
+[**Скачать APK**](https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.1/MiniRoute-Android-v2.0.1.apk)
 
 1. Скачайте APK и установите его. Если Android попросит разрешение на установку из выбранного источника, подтвердите его.
 2. Откройте MiniRoute, нажмите «Подключить» и подтвердите запрос системы на VPN.
@@ -55,7 +55,7 @@
   <img src="docs/screenshots/windows-light.webp" width="540" alt="MiniRoute Windows, светлая тема">
 </p>
 
-[**Скачать ZIP**](https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.0/MiniRoute-Windows-v2.0.0-x64.zip)
+[**Скачать ZIP**](https://github.com/alfabetatester/MiniRoute-Releases/releases/download/mr2-stable-v2.0.1/MiniRoute-Windows-v2.0.1-x64.zip)
 
 1. Распакуйте весь архив в отдельную папку, не перемещая EXE отдельно от остальных файлов.
 2. Запустите `miniroute-windows2.exe` и подтвердите системный запрос.
@@ -67,12 +67,12 @@
 
 MiniRoute 2 проверяет подписанные обновления. Перед установкой вручную сверяйте контрольную сумму из релиза. Доступность ресурсов зависит от сети; DNS-фильтрация не может удалить рекламу, которая загружается с того же домена, что и содержание сайта. Для дополнительной защиты Android предусмотрена системная настройка «Блокировать подключения без VPN».
 
-> Метка GitHub **Latest** пока оставлена за версией 1.39 для совместимости со старым клиентом. Для MiniRoute 2 используйте ссылки выше.
+> Актуальная стабильная версия MiniRoute 2 — **2.0.1**. Клиент проверяет подписанный канал обновлений независимо от метки GitHub Latest. Для ручной установки используйте ссылки выше.
 
 ---
 
 <p align="center">
-  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/mr2-stable-v2.0.0">Релиз MiniRoute 2.0</a> ·
+  <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/mr2-stable-v2.0.1">Релиз MiniRoute 2.0.1</a> ·
   <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases">История версий</a> ·
   <a href="https://github.com/alfabetatester/MiniRoute-Releases/releases/tag/v1.39">Архив 1.39</a> ·
   <a href="licenses/OISD-NOTICE.md">Лицензии и уведомления</a>
