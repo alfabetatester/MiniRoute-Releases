@@ -10,7 +10,9 @@ VERSION='2.0.1'
 CODE='20010'
 PREVIOUS_CODE=20009
 PREVIOUS_ID=500080805
-EXPECTED_STABLE_ID=497306595
+LEGACY_ID=497306595
+# Preserve the actual reviewed GitHub Latest; do not change the owner's release selection.
+EXPECTED_STABLE_ID=PREVIOUS_ID
 PREVIOUS_TAG='mr2-stable-v2.0.0'
 PREVIOUS_APK='MiniRoute-Android-v2.0.0.apk'
 PREVIOUS_SHA='4c2d9b8667aea5aff3c85a350435afab7107d62ae30afc5b68009a224284d3c0'
@@ -93,7 +95,7 @@ def release(rid,*,draft=True):
     return r
 
 def latest():
-    r=api('GET','/releases/latest');req(r.get('id')==EXPECTED_STABLE_ID and r.get('tag_name')=='v1.39' and r.get('draft') is False and r.get('prerelease') is False,'Stable v1.39 Latest changed; refusing publication');return r['id']
+    r=api('GET','/releases/latest');req(r.get('id')==EXPECTED_STABLE_ID and r.get('tag_name')==PREVIOUS_TAG and r.get('draft') is False and r.get('prerelease') is False,'Reviewed GitHub Latest 2.0.0 changed; refusing publication');return r['id']
 
 def item_meta(path,name):
     req(name in CAPS and path.name==name and path.is_file() and not path.is_symlink(),'Unexpected asset path/name')
