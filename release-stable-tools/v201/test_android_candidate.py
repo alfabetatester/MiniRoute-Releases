@@ -81,8 +81,10 @@ class DryTests(unittest.TestCase):
   with patch.object(p,'api',return_value=r):p.check_previous_release()
   with patch.object(p,'api',return_value={**r,'assets':[]}):
    with self.assertRaises(p.Refusal):p.check_previous_release()
-  with patch.object(p,'api',return_value={'id':99,'tag_name':'v1.40','prerelease':False,'draft':False}):
-   with self.assertRaises(p.Refusal):p.latest()
+  with patch.object(p,'api',return_value=r):self.assertEqual(p.latest(),p.PREVIOUS_ID)
+  for candidate in [{'id':99,'tag_name':'v1.40','prerelease':False,'draft':False},{'id':p.LEGACY_ID,'tag_name':'v1.39','prerelease':False,'draft':False},{**r,'draft':True},{**r,'prerelease':True}]:
+   with patch.object(p,'api',return_value=candidate):
+    with self.assertRaises(p.Refusal):p.latest()
  def test_stage_creates_only_unpublished_draft(self):
   with patch.dict(os.environ,ENV,clear=True),patch.object(p,'api',side_effect=[[],{}, {'id':9}]) as ap,patch.object(p,'release',return_value={}),patch.object(p,'latest',return_value=p.EXPECTED_STABLE_ID),patch.object(p,'check_previous_release'):
    self.assertEqual(p.create(),9);m=ap.call_args.args[2];self.assertTrue(m['draft']);self.assertTrue(m['prerelease']);self.assertEqual(m['make_latest'],'false');self.assertEqual(m['target_commitish'],'a'*40)
