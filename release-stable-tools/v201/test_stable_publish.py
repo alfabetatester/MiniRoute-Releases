@@ -7,6 +7,16 @@ import android_candidate as a
 class StableTests(unittest.TestCase):
  def metas(self):
   return {'name':a.APK,'size':15,'sha256':'a'*64},{'name':s.WINDOWS,'size':17,'sha256':'b'*64}
+ def test_reviewed_latest_and_legacy_rollback_independently(self):
+  r={'id':a.LEGACY_ID,'tag_name':'v1.39','draft':False,'prerelease':False,'assets':[{'name':'MiniRoute-v1.39.apk','state':'uploaded','size':s.LEGACY_SIZE,'digest':'sha256:'+s.LEGACY_SHA},{'name':a.CERTFILE,'state':'uploaded','size':65,'digest':'sha256:'+s.sha((a.CERT+'\n').encode())}]}
+  with patch.object(a,'latest',return_value=a.PREVIOUS_ID) as latest,patch.object(a,'api',return_value=r) as api:
+   s.legacy();latest.assert_called_once_with();api.assert_called_once_with('GET','/releases/tags/v1.39')
+  for bad in [{**r,'id':99},{**r,'assets':[]},{**r,'draft':True},{**r,'prerelease':True}]:
+   with patch.object(a,'latest',return_value=a.PREVIOUS_ID),patch.object(a,'api',return_value=bad):
+    with self.assertRaises(a.Refusal):s.legacy()
+  with patch.object(a,'latest',side_effect=a.Refusal('current Latest changed')),patch.object(a,'api') as api:
+   with self.assertRaises(a.Refusal):s.legacy()
+   api.assert_not_called()
  def test_index_exact_wire(self):
   x,y=self.metas();p=s.index_payload(x,y)
   self.assertEqual(p,{'schema':1,'product':'MiniRoute','channel':'stable','sequence':2,'version':'2.0.1','tag':'mr2-stable-v2.0.1','android':{'package':'org.miniroute.quiche','version_code':20010,'signer_sha256':a.CERT,'file':a.APK,'size':15,'sha256':'a'*64},'windows':{'arch':'x86_64','file':s.WINDOWS,'size':17,'sha256':'b'*64}})
