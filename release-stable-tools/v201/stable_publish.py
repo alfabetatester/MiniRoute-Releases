@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reviewed patch release of MiniRoute 2.0.1. Import is side-effect free.
 Stages remain owner-only drafts. The release contains only final verified bytes.
-Never advances the legacy GitHub Latest, advances only the exact prior signed stable index.
+Preserves the reviewed GitHub Latest and legacy rollback asset; advances only the exact prior signed stable index.
 """
 import base64, hashlib, json, os, re, ssl, struct, subprocess, tempfile, time, zipfile, stat, zlib
 import http.client
@@ -44,8 +44,9 @@ def gitpin(name):
     value=a.env(name);req(re.fullmatch(r'[0-9a-f]{40}',value) is not None,'Missing reviewed git revision');return value
 
 def legacy():
-    r=a.api('GET','/releases/latest')
-    req(r.get('id')==a.EXPECTED_STABLE_ID and r.get('tag_name')=='v1.39' and r.get('draft') is False and r.get('prerelease') is False,'Legacy Latest changed')
+    a.latest()
+    r=a.api('GET','/releases/tags/v1.39')
+    req(r.get('id')==a.LEGACY_ID and r.get('tag_name')=='v1.39' and r.get('draft') is False and r.get('prerelease') is False,'Legacy rollback release changed')
     assets={x['name']:x for x in r.get('assets',[])}
     a.matches(assets.get('MiniRoute-v1.39.apk',{}),{'name':'MiniRoute-v1.39.apk','size':LEGACY_SIZE,'sha256':LEGACY_SHA})
     a.matches(assets.get(a.CERTFILE,{}),{'name':a.CERTFILE,'size':65,'sha256':sha((a.CERT+'\n').encode())})
@@ -297,7 +298,7 @@ def main():
         commit=commit_index(data,rid,metas)
         print(f'Verified signed stable index commit {commit}; index SHA256 {sha(data)}')
         verify_raw(data)
-        print('MiniRoute stable 2.0.1 published, client index verified, legacy Latest preserved.')
+        print('MiniRoute stable 2.0.1 published, client index verified, reviewed GitHub Latest and legacy rollback preserved.')
 if __name__=='__main__':
     try:main()
     except a.Refusal as e: print('Stable gate refused:',str(e));raise SystemExit(1)
