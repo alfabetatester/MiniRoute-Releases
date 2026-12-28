@@ -170,7 +170,37 @@ jobs:
         fixture=private-prototype/miniroute-ci/fixture-harness-h3-alt/android/run-android-fixture.sh
         [[ -f "$fixture" ]] || { echo 'Required independently enrolled alternate H3 fixture unavailable; no release.'; exit 1; }
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
-        bash "$fixture" --reuse-base
+        # Retry once only for a proven test-environment failure before the app was
+        # ever started (host listener startup or independent physical baseline).
+        # Require a fresh isolated namespace and the exact same APK; never retry a
+        # tunnel, guard, routing, authentication, or post-consent assertion failure.
+        alt_log="$RUNNER_TEMP/miniroute-h3-alt-first.log"
+        if bash "$fixture" --reuse-base | tee "$alt_log"; then
+          :
+        else
+          rc=$?
+          [[ "$rc" == 1 ]] || exit "$rc"
+          if grep -Fxq 'Fixture local server failed before startup.' "$alt_log" && ! grep -Fq 'INSTRUMENTATION_STATUS: MR_FIXTURE_STAGE=' "$alt_log"; then
+            :
+          elif grep -Fxq 'INSTRUMENTATION_RESULT: stream=MR_FIXTURE_FAIL_AT=separate_uid_baseline' "$alt_log" &&
+            grep -Fxq 'INSTRUMENTATION_STATUS: MR_FIXTURE_STAGE=separate_uid_baseline' "$alt_log" &&
+            ! grep -E '^INSTRUMENTATION_STATUS: MR_FIXTURE_STAGE=' "$alt_log" | grep -Ev '^INSTRUMENTATION_STATUS: MR_FIXTURE_STAGE=(validated_network|separate_uid_baseline)$' &&
+            ! grep -Eq '^stage=(fixture_(primary_udp443_initial_blackholed|first_udp_rx|quic_initial|authenticated_h3|connect_ip)|unexpected_physical_api_tcp_accept|unexpected_h2_tcp_accept|baseline_(fallback|during|guarded|after))$' "$alt_log"; then
+            :
+          else
+            exit "$rc"
+          fi
+          # The harness must have completely removed its namespace and processes.
+          remaining=$(sudo ip netns list | awk '{print $1}')
+          if grep -Eq "^mrfx-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-[0-9]+$" <<<"$remaining"; then
+            echo 'Previous fixture namespace remains; refusing retry.'
+            exit 1
+          fi
+          echo 'Retrying enrolled alternate H3 fixture once after verified pre-app environment failure.'
+          python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
+          bash "$fixture" --reuse-base
+        fi
+        rm -f "$alt_log"
         python3 private-prototype/miniroute-ci/apk_provenance.py verify --root private-prototype
     - name: Required isolated enrolled IPv4-to-IPv6 H3 runtime fixture
       id: h3_ipv6_fixture
