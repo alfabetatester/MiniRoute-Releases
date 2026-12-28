@@ -1,5 +1,5 @@
 # Manual stage only: no release keys and no publication.
-name: MiniRoute Android stable 2.0.0 candidate stage (no publish)
+name: MiniRoute Android stable 2.0.1 candidate stage (no publish)
 'on':
   workflow_dispatch:
     inputs:
@@ -56,8 +56,8 @@ jobs:
         from pathlib import Path
         import xml.etree.ElementTree as ET
         p=ET.parse('private-prototype/miniroute-android2/src/main/AndroidManifest.xml').getroot(); a='{http://schemas.android.com/apk/res/android}'
-        assert p.attrib['package']=='org.miniroute.quiche' and p.attrib[a+'versionName']=='2.0.0' and p.attrib[a+'versionCode']=='20009'
-        assert '2.0.0' in Path('private-prototype/miniroute-android2/tests/updater/UpdateSafetyInstrumentation.java').read_text()
+        assert p.attrib['package']=='org.miniroute.quiche' and p.attrib[a+'versionName']=='2.0.1' and p.attrib[a+'versionCode']=='20010'
+        assert '2.0.1' in Path('private-prototype/miniroute-android2/tests/updater/UpdateSafetyInstrumentation.java').read_text()
         PYCHECK
         [[ -f private-prototype/miniroute-h2-transport/Cargo.toml ]] || { echo "Required shared MASQUE H2 transport crate is not present in the immutable private commit; refusing build."; exit 1; }
         [[ -f private-prototype/miniroute-ci/fixture-harness-h2/android/run-android-fixture.sh ]] || { echo "Required H3-to-H2 fixture is not present in the immutable private commit; refusing build."; exit 1; }
@@ -65,7 +65,7 @@ jobs:
         [[ -f private-prototype/miniroute-ci/fixture-harness-ipv6/android/run-android-fixture.sh ]] || { echo "Missing enrolled IPv6 H3 fixture"; exit 1; }
         [[ -f private-prototype/miniroute-ci/fixture-harness-h2-ipv6/android/run-android-fixture.sh ]] || { echo "Missing enrolled IPv6 H2 fixture"; exit 1; }
         [[ -f private-prototype/miniroute-ci/design-emulator-smoke.sh && -f private-prototype/miniroute-ci/design-isolated-emulator.sh ]] || { echo "Missing isolated visual smoke scripts"; exit 1; }
-        (cd release-tools/release-stable-tools && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v)
+        (cd release-tools/release-stable-tools/v201 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_android_candidate)
     - name: Install pinned Rust toolchain
       run: |
         rustup toolchain install 1.91.1 --profile minimal
@@ -238,7 +238,7 @@ jobs:
       run: |-
         set -euo pipefail
         stage="$RUNNER_TEMP/preview-release-stage"
-        python3 release-tools/release-stable-tools/android_candidate.py stage "$stage/candidate-android-unsigned.apk" --debug "$stage/tested-debug.apk" --light "$stage/android-light.png" --dark "$stage/android-dark.png"
+        python3 release-tools/release-stable-tools/v201/android_candidate.py stage "$stage/candidate-android-unsigned.apk" --debug "$stage/tested-debug.apk" --light "$stage/android-light.png" --dark "$stage/android-dark.png"
         rm -rf "$stage"
     - name: Remove private source, temporary signing keys and logs
       if: always()
@@ -254,4 +254,4 @@ jobs:
     name: android-stage
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
 env:
-  MR_APPROVED_PRIVATE_SHA: ee9fef82791527f0d55ddcba30911a3875db8034
+  MR_APPROVED_PRIVATE_SHA: 073afa50a1d2824ca4bb8a4d05fb8f649989f4d0

@@ -1,5 +1,5 @@
-# Windows 2.0.0 stable review stage, exact proven network base + reviewed UI-only overlay.
-name: MiniRoute Windows 2.0.0 native stable draft stage
+# Windows 2.0.1 stable review stage, exact proven network base + reviewed UI-only overlay.
+name: MiniRoute Windows 2.0.1 native stable draft stage
 'on':
   push:
     branches: [main]
@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 51b353a3520b21b4a86c33faa61cf30b5b3156eb
+          ref: 073afa50a1d2824ca4bb8a4d05fb8f649989f4d0
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-overlay
@@ -48,13 +48,13 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if ((git -C private-prototype rev-parse HEAD).Trim() -ne '6025ed811972bd294dbfd8b17d60edeb6940fe58') { throw 'Private base pin mismatch' }
-          if ((git -C private-overlay rev-parse HEAD).Trim() -ne '51b353a3520b21b4a86c33faa61cf30b5b3156eb') { throw 'Private overlay pin mismatch' }
+          if ((git -C private-overlay rev-parse HEAD).Trim() -ne '073afa50a1d2824ca4bb8a4d05fb8f649989f4d0') { throw 'Private overlay pin mismatch' }
           $paths=[ordered]@{
-            'miniroute-windows2/src/ui.rs'='42859bc47ede81d76ead5e1fe2f765ebacc55604'
+            'miniroute-windows2/src/ui.rs'='b7a3f6cdd5c871ee0fcf5add224c7e9a520d0779'
             'miniroute-windows2/src/update_ui.rs'='0c95917a52cbbd2cbfc3020caecdba0d418c8493'
             'miniroute-windows2/build.rs'='fe3f9087f4b9fd84e47c9cc154fff2a8f2a8ffd3'
             'miniroute-windows2/README.md'='3daf66babd9b5652153cd338f649e9471c9fe219'
-            'miniroute-windows2/scripts/spectra-smoke.ps1'='4a7ddd0ac0d383f56ac2b9122a5fc4ebc9a5ce57'
+            'miniroute-windows2/scripts/spectra-smoke.ps1'='3d70a5793b846cf6c25a05531cdb86a061be7c12'
           }
           foreach($path in $paths.Keys) {
             # Validate Git object itself (checkout on Windows may use CRLF); copy raw reviewed blob preserving exact bytes.
@@ -86,7 +86,7 @@ jobs:
           MR_WINDOWS_H2_PREVIEW: '1'
           MR_PREVIEW_DEFAULT_ONLY: '1'
           MINIROUTE_WINDOWS_STABLE_RELEASE: '1'
-          MINIROUTE_STABLE_VERSION: '2.0.0'
+          MINIROUTE_STABLE_VERSION: '2.0.1'
         run: |
           $ErrorActionPreference='Stop'
           & "$env:GITHUB_WORKSPACE/private-prototype/miniroute-ci/ci-windows.ps1"
@@ -120,7 +120,7 @@ jobs:
           def pe(b):
               o=struct.unpack_from('<I',b,60)[0]
               return b[:2]==b'MZ' and b[o:o+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,o+4)[0]==0x8664
-          zipname='MiniRoute-Windows-v2.0.0-x64.zip'
+          zipname='MiniRoute-Windows-v2.0.1-x64.zip'
           dest=stage/zipname
           entries=[(root/'miniroute-windows2.exe','miniroute-windows2.exe'),(root/'wintun.dll','wintun.dll')]
           entries += [(p,'licenses/'+p.relative_to(root/'licenses').as_posix()) for p in (root/'licenses').rglob('*') if p.is_file()]
@@ -147,8 +147,8 @@ jobs:
           if any(not (stage/n).read_bytes().startswith(b'\x89PNG\r\n\x1a\n') for n in ('spectra-windows-dark.png','spectra-windows-light.png')):raise RuntimeError('Screenshot format failed')
           run=int(os.environ['GITHUB_RUN_ID']);attempt=int(os.environ['GITHUB_RUN_ATTEMPT'])
           provenance={
-            'schema':1,'platform':'windows-x64','version':'2.0.0','stage_tag':f'mr2-stable-windows-stage-{run}-{attempt}',
-            'source_base':'6025ed811972bd294dbfd8b17d60edeb6940fe58','source_overlay':'51b353a3520b21b4a86c33faa61cf30b5b3156eb',
+            'schema':1,'platform':'windows-x64','version':'2.0.1','stage_tag':f'mr2-stable-windows-stage-{run}-{attempt}',
+            'source_base':'6025ed811972bd294dbfd8b17d60edeb6940fe58','source_overlay':'073afa50a1d2824ca4bb8a4d05fb8f649989f4d0',
             'public_sha':os.environ['GITHUB_SHA'],'run_id':run,'run_attempt':attempt,
             'native_gates':dict.fromkeys(('linked_h3_h2','windows_live','scoped_wfp','h2_scoped_transition','wintun_transmit','wintun_receive','isolated_cleanup','ui_dark','ui_light','stable_capability'),True),
             'wintun':{'authenticode':'Valid','sha256':digest(dll)},
@@ -168,9 +168,9 @@ jobs:
           $repo='alfabetatester/MiniRoute-Releases'
           $tag="mr2-stable-windows-stage-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           $stage=Join-Path $env:RUNNER_TEMP 'windows-stable-stage'
-          $names=@('MiniRoute-Windows-v2.0.0-x64.zip','SHA256SUMS','windows-provenance.json','spectra-windows-dark.png','spectra-windows-light.png')
+          $names=@('MiniRoute-Windows-v2.0.1-x64.zip','SHA256SUMS','windows-provenance.json','spectra-windows-dark.png','spectra-windows-light.png')
           $files=@($names|ForEach-Object{Join-Path $stage $_})
-          & gh release create $tag @files --repo $repo --target $env:GITHUB_SHA --draft --prerelease --title 'MiniRoute Windows 2.0.0 (owner review)' --notes 'Owner review only; native Windows 2.0.0 candidate, no public promotion. Exact SHA256 and provenance. Real carrier/physical PC not verified; session guard only; EXE unsigned.'
+          & gh release create $tag @files --repo $repo --target $env:GITHUB_SHA --draft --prerelease --title 'MiniRoute Windows 2.0.1 (owner review)' --notes 'Owner review only; native Windows 2.0.1 candidate, no public promotion. Exact SHA256 and provenance. Real carrier/physical PC not verified; session guard only; EXE unsigned.'
           if ($LASTEXITCODE -ne 0) { throw 'Windows candidate draft staging failed' }
           $r=(& gh release view $tag --repo $repo --json isDraft,isPrerelease,assets,url)|ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or !$r.isDraft -or !$r.isPrerelease -or $r.assets.Count -ne 5) { throw 'Unexpected Windows draft state' }
