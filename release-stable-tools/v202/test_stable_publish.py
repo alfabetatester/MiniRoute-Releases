@@ -31,6 +31,15 @@ class StableTests(unittest.TestCase):
    with self.assertRaises(a.Refusal):s.verify_envelope(s.jbytes(bad),p)
  def record(self):
   return {'schema':1,'platform':'windows-x64','version':'2.0.2','stage_tag':'mr2-stable-windows-stage-12-1','source_base':s.WINDOWS_BASE,'source_overlay':s.WINDOWS_OVERLAY,'public_sha':'a'*40,'run_id':12,'run_attempt':1,'native_gates':{g:True for g in s.WINDOWS_GATES},'wintun':{'authenticode':'Valid','sha256':s.WINTUN_SHA},'exe':{'authenticode':'NotSigned','sha256':'a'*64,'size':10},'assets':{n:{'sha256':'b'*64,'size':12} for n in s.WINDOWS_STAGE-{s.WINDOWS_PROVENANCE}}}
+ def test_windows_owner_dispatch_identity(self):
+  env={'MR_WINDOWS_RUN_ID':'12','MR_WINDOWS_ATTEMPT':'1','MR_WINDOWS_PUBLIC_SHA':'a'*40}
+  run={'id':12,'run_attempt':1,'status':'completed','conclusion':'success','event':'workflow_dispatch','head_branch':'main','head_sha':'a'*40,'path':s.WINDOWS_WORKFLOW,'head_repository':{'full_name':a.REPO},'repository':{'full_name':a.REPO}}
+  jobs={'total_count':1,'jobs':[{'name':'windows-stage','status':'completed','conclusion':'success','steps':[{'name':name,'status':'completed','conclusion':'success'} for name in s.WINDOWS_STEPS]}]}
+  with patch.dict(os.environ,env,clear=True):
+   with patch.object(a,'api',side_effect=[run,jobs]):self.assertEqual(s.windows_run(),(12,1,'a'*40))
+   for bad in [{**run,'event':'push'},{**run,'head_sha':'b'*40},{**run,'conclusion':'failure'},{**run,'head_branch':'other'}]:
+    with patch.object(a,'api',return_value=bad),self.assertRaises(a.Refusal):s.windows_run()
+   with patch.object(a,'api',side_effect=[run,{'total_count':0,'jobs':[]}]),self.assertRaises(a.Refusal):s.windows_run()
  def test_windows_provenance_exact(self):
   p=self.record();s.exact_windows_record(p,12,1,'a'*40)
   for bad in [{**p,'source_base':'f'*40},{**p,'native_gates':{**p['native_gates'],'wintun_receive':False}},{**p,'wintun':{'authenticode':'Unknown','sha256':s.WINTUN_SHA}},{**p,'assets':{}},{**p,'exe':{**p['exe'],'authenticode':'Valid'}}]:
