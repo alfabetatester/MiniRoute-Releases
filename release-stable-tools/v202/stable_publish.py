@@ -74,7 +74,7 @@ def review_sha(meta,prefix):
 def windows_run():
     run_id=a.ident('MR_WINDOWS_RUN_ID');attempt=a.ident('MR_WINDOWS_ATTEMPT');public=gitpin('MR_WINDOWS_PUBLIC_SHA')
     x=a.api('GET',f'/actions/runs/{run_id}')
-    req(x.get('id')==run_id and x.get('run_attempt')==attempt and x.get('status')=='completed' and x.get('conclusion')=='success' and x.get('event')=='push' and x.get('head_branch')=='main' and x.get('head_sha')==public and x.get('path')==WINDOWS_WORKFLOW and (x.get('head_repository') or {}).get('full_name')==a.REPO and (x.get('repository') or {}).get('full_name')==a.REPO,'Windows stage identity mismatch')
+    req(x.get('id')==run_id and x.get('run_attempt')==attempt and x.get('status')=='completed' and x.get('conclusion')=='success' and x.get('event')=='workflow_dispatch' and x.get('head_branch')=='main' and x.get('head_sha')==public and x.get('path')==WINDOWS_WORKFLOW and (x.get('head_repository') or {}).get('full_name')==a.REPO and (x.get('repository') or {}).get('full_name')==a.REPO,'Windows stage identity mismatch')
     jobs=a.api('GET',f'/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100')
     req(jobs.get('total_count')==1 and len(jobs.get('jobs',[]))==1,'Windows job inventory mismatch')
     j=jobs['jobs'][0];req(j.get('name')=='windows-stage' and j.get('status')=='completed' and j.get('conclusion')=='success','Windows stage failed')
