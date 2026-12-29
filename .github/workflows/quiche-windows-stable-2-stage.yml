@@ -1,9 +1,13 @@
 # Windows 2.0.2 stable review stage, exact proven network base + reviewed UI-only overlay.
 name: MiniRoute Windows 2.0.2 native stable draft stage
 'on':
-  push:
-    branches: [main]
-    paths: ['.github/workflows/quiche-windows-stable-2-stage.yml']
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Build exact Windows candidate and stage owner-only draft
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -11,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   windows-stage:
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.confirm == true
     runs-on: windows-2025-vs2026
     timeout-minutes: 90
     permissions:
@@ -38,7 +42,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: alfabetatester/MiniRoute
-          ref: 8d58b90ecec95d4274635a5f16ac9cd1d819b167
+          ref: ccc7b73d841b28389181ced4e4c4ab618eec4765
           token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
           persist-credentials: false
           path: private-overlay
@@ -48,7 +52,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if ((git -C private-prototype rev-parse HEAD).Trim() -ne '6025ed811972bd294dbfd8b17d60edeb6940fe58') { throw 'Private base pin mismatch' }
-          if ((git -C private-overlay rev-parse HEAD).Trim() -ne '8d58b90ecec95d4274635a5f16ac9cd1d819b167') { throw 'Private overlay pin mismatch' }
+          if ((git -C private-overlay rev-parse HEAD).Trim() -ne 'ccc7b73d841b28389181ced4e4c4ab618eec4765') { throw 'Private overlay pin mismatch' }
           $paths=[ordered]@{
             'miniroute-windows2/src/ui.rs'='b7a3f6cdd5c871ee0fcf5add224c7e9a520d0779'
             'miniroute-windows2/src/update_ui.rs'='0c95917a52cbbd2cbfc3020caecdba0d418c8493'
@@ -148,7 +152,7 @@ jobs:
           run=int(os.environ['GITHUB_RUN_ID']);attempt=int(os.environ['GITHUB_RUN_ATTEMPT'])
           provenance={
             'schema':1,'platform':'windows-x64','version':'2.0.2','stage_tag':f'mr2-stable-windows-stage-{run}-{attempt}',
-            'source_base':'6025ed811972bd294dbfd8b17d60edeb6940fe58','source_overlay':'8d58b90ecec95d4274635a5f16ac9cd1d819b167',
+            'source_base':'6025ed811972bd294dbfd8b17d60edeb6940fe58','source_overlay':'ccc7b73d841b28389181ced4e4c4ab618eec4765',
             'public_sha':os.environ['GITHUB_SHA'],'run_id':run,'run_attempt':attempt,
             'native_gates':dict.fromkeys(('linked_h3_h2','windows_live','scoped_wfp','h2_scoped_transition','wintun_transmit','wintun_receive','isolated_cleanup','ui_dark','ui_light','stable_capability'),True),
             'wintun':{'authenticode':'Valid','sha256':digest(dll)},
