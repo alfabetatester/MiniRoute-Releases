@@ -1,0 +1,62 @@
+name: MiniRoute update download regression (read-only)
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Checkout exact shipped private downloader
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: 073afa50a1d2824ca4bb8a4d05fb8f649989f4d0
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          persist-credentials: false
+          path: private-updater
+          sparse-checkout: |
+            miniroute-enrollment
+            miniroute-update-core
+      - name: Build and verify exact production signed index and release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git -C private-updater rev-parse HEAD)" == 073afa50a1d2824ca4bb8a4d05fb8f649989f4d0 ]]
+          rustup toolchain install 1.91.1 --profile minimal >/dev/null 2>&1
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/updater-probe-target" CARGO_BUILD_JOBS=2 CARGO_TERM_COLOR=never
+          root=private-updater/miniroute-enrollment
+          mkdir -p "$root/examples"
+          cat >"$root/examples/live_update_probe.rs" <<'RS'
+          use miniroute_enrollment::{public_https::PublicGithubHttps,update_state::check_update};
+          use miniroute_update_core::Version;
+          use std::{path::PathBuf,sync::atomic::AtomicBool};
+          fn main() {
+              let root=PathBuf::from(std::env::args_os().nth(1).unwrap());
+              let cancel=AtomicBool::new(false);
+              let mut fetch=PublicGithubHttps::new(&cancel);
+              let installed=Version::parse("2.0.0").unwrap();
+              let signer="fc720789ba27cd8dfb13010bd5e8b14408b15302d0d1f22599421c9f14cc335d";
+              let update=check_update(&root.join("floor"),installed,&mut fetch).expect("first signed index").expect("available version");
+              assert_eq!(update.version_label(),"2.0.1");
+              let _=update.android_asset(20009,signer).expect("approved Android asset");
+              println!("MR_UPDATER_INDEX_OK");
+              let update=check_update(&root.join("floor"),installed,&mut fetch).expect("same signed index").expect("still available");
+              let asset=update.android_asset(20009,signer).expect("approved Android asset");
+              assert_eq!(asset.size(),54_410_396);
+              assert_eq!(asset.sha256(),"54cf5e21a88bf7d95ef8a640d504e9535eb9a8c395e9dfcd5273c79d9da0740e");
+              let bytes=fetch.download_user_requested_update(asset,&root.join("stage")).expect("download error");
+              asset.verify(std::fs::File::open(bytes).unwrap()).expect("hash and size");
+              println!("MR_UPDATER_APK_OK");
+          }
+          RS
+          if ! cargo +1.91.1 build --locked --manifest-path "$root/Cargo.toml" --example live_update_probe >"$RUNNER_TEMP/updater-probe-build.log" 2>&1; then
+            echo "Production updater probe build failed (private details withheld)."
+            exit 1
+          fi
+          "$CARGO_TARGET_DIR/debug/examples/live_update_probe" "$RUNNER_TEMP/updater-probe-data"
+      - name: Remove private source and test files
+        if: always()
+        shell: bash
+        run: rm -rf private-updater "$RUNNER_TEMP/updater-probe-target" "$RUNNER_TEMP/updater-probe-data" "$RUNNER_TEMP/updater-probe-build.log"
