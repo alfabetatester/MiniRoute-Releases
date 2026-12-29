@@ -1,5 +1,5 @@
 # Manual combined promotion only. Every pin must match root-reviewed draft assets.
-name: MiniRoute 2.0.1 signed stable promotion
+name: MiniRoute 2.0.2 signed stable promotion
 'on':
   workflow_dispatch:
     inputs:
@@ -16,26 +16,26 @@ concurrency:
   cancel-in-progress: false
 env:
   MR_PROMOTION: '1'
-  MR_APPROVED_PRIVATE_SHA: '073afa50a1d2824ca4bb8a4d05fb8f649989f4d0'
-  MR_REVIEWED_PRIVATE_SHA: '073afa50a1d2824ca4bb8a4d05fb8f649989f4d0'
-  MR_REVIEWED_PUBLIC_SHA: '53aff36ed54917b15c89b483a2c915d4ac674e3b'
-  MR_REVIEWED_RUN_ID: '52359609390'
+  MR_APPROVED_PRIVATE_SHA: '3c403c47d039c18de72a100dac37cbe343512f92'
+  MR_REVIEWED_PRIVATE_SHA: '3c403c47d039c18de72a100dac37cbe343512f92'
+  MR_REVIEWED_PUBLIC_SHA: 'fd625c393bf201f984bc313ba6a1d8cde47a34ac'
+  MR_REVIEWED_RUN_ID: '52456650356'
   MR_REVIEWED_ATTEMPT: '1'
-  MR_REVIEWED_RELEASE_ID: '501335065'
-  MR_REVIEWED_PROVENANCE_ID: '960327936'
-  MR_REVIEWED_PROVENANCE_SHA: '21bb5f43c4414be65d6af205d017b24894e81b954d8c8f3ab0017213bc37ee32'
+  MR_REVIEWED_RELEASE_ID: '501934867'
+  MR_REVIEWED_PROVENANCE_ID: '963146248'
+  MR_REVIEWED_PROVENANCE_SHA: '626fe80c4691bf8d541d7da182239a376aef1805208de119c4c65d5e6698089b'
   MR_REVIEWED_PROVENANCE_SIZE: '2013'
-  MR_ANDROID_DARK_SHA: '4fd8384b79ee35ca70f58c6c277c8cc3237f706f5d4d2ad054146031e6479541'
-  MR_ANDROID_LIGHT_SHA: '0a6a4e6238408ec8ee6e07831629f3bdaa6c466e00ce5b6540e9fae23ec378ce'
-  MR_WINDOWS_PUBLIC_SHA: '8ec128bad915ecdbe4ac2fa162456b522fa69958'
-  MR_WINDOWS_RUN_ID: '52345109600'
+  MR_ANDROID_DARK_SHA: 'a18b8233adefc5938e8eddc2be72848225c9576898dd99b804e1ab7a386dafaa'
+  MR_ANDROID_LIGHT_SHA: 'a126dea4f166950e46f27c5dab7ae405c9fc2b62b22ffefba33be1814a95cfec'
+  MR_WINDOWS_PUBLIC_SHA: '1d07c065d114e3fb54420762304fd46ac4845174'
+  MR_WINDOWS_RUN_ID: '52452654056'
   MR_WINDOWS_ATTEMPT: '1'
-  MR_WINDOWS_RELEASE_ID: '501222512'
-  MR_WINDOWS_PROVENANCE_ID: '959864993'
-  MR_WINDOWS_PROVENANCE_SHA: 'c80a490c9fe17333d58791b3c0801a6030640d1855be00f5b51094aeaf635ac3'
+  MR_WINDOWS_RELEASE_ID: '501906412'
+  MR_WINDOWS_PROVENANCE_ID: '962998207'
+  MR_WINDOWS_PROVENANCE_SHA: '23d99bbcdd1f005a937dcbdbfaf5db34f200f4f75b4875bf902ff0f74c0d6f91'
   MR_WINDOWS_PROVENANCE_SIZE: '1261'
-  MR_WINDOWS_DARK_SHA: 'f11a723f3ff2615a9fdd152c021f4cc2ca513515e334e66057ec28107659b7ee'
-  MR_WINDOWS_LIGHT_SHA: '484b9d70860cd802b43e7e84af8624937f93eace9df0e0eeb6b1a8acd9a86f20'
+  MR_WINDOWS_DARK_SHA: 'abf991818f1058d9a2e46d60dde10de152cb76e1b096b574b3da4292bd910d72'
+  MR_WINDOWS_LIGHT_SHA: 'c224a1348fa20e8996dfefc1d6a990d6fb195663e4b0c720d03784ee9168dccb'
 jobs:
   promote:
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
@@ -59,7 +59,7 @@ jobs:
           for n in "$MR_REVIEWED_PRIVATE_SHA" "$MR_REVIEWED_PUBLIC_SHA" "$MR_WINDOWS_PUBLIC_SHA"; do [[ "$n" =~ ^[0-9a-f]{40}$ ]]; done
           for n in "$MR_REVIEWED_PROVENANCE_SHA" "$MR_ANDROID_DARK_SHA" "$MR_ANDROID_LIGHT_SHA" "$MR_WINDOWS_PROVENANCE_SHA" "$MR_WINDOWS_DARK_SHA" "$MR_WINDOWS_LIGHT_SHA"; do [[ "$n" =~ ^[0-9a-f]{64}$ ]]; done
           for n in "$MR_REVIEWED_RUN_ID" "$MR_REVIEWED_ATTEMPT" "$MR_REVIEWED_RELEASE_ID" "$MR_REVIEWED_PROVENANCE_ID" "$MR_REVIEWED_PROVENANCE_SIZE" "$MR_WINDOWS_RUN_ID" "$MR_WINDOWS_ATTEMPT" "$MR_WINDOWS_RELEASE_ID" "$MR_WINDOWS_PROVENANCE_ID" "$MR_WINDOWS_PROVENANCE_SIZE"; do [[ "$n" =~ ^[1-9][0-9]{0,20}$ ]]; done
-          (cd release-stable-tools/v201 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v)
+          (cd release-stable-tools/v202 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v)
       - name: Checkout the exact deployed production stable verifier
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -78,7 +78,7 @@ jobs:
           root=private-update-source/miniroute-update-core
           mkdir -p "$root/examples"
           [[ ! -e "$root/examples/stable_index_probe.rs" ]]
-          cp release-stable-tools/v201/stable_index_probe.rs "$root/examples/stable_index_probe.rs"
+          cp release-stable-tools/v202/stable_index_probe.rs "$root/examples/stable_index_probe.rs"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/stable-native-verifier" CARGO_BUILD_JOBS=2 CARGO_TERM_COLOR=never
           logfile="$RUNNER_TEMP/stable-verifier-build.log"
           if ! cargo +1.91.1 build --locked --manifest-path "$root/Cargo.toml" --example stable_index_probe >"$logfile" 2>&1; then
@@ -107,10 +107,11 @@ jobs:
           MINIROUTE_BETA_KEY_PASSWORD: ${{ secrets.MINIROUTE_BETA_KEY_PASSWORD }}
           MINIROUTE_RULES_SIGNING_KEY: ${{ secrets.MINIROUTE_RULES_SIGNING_KEY }}
           MR_STABLE_INDEX_VERIFIER: ${{ runner.temp }}/stable-native-verifier/debug/examples/stable_index_probe
-        run: PYTHONDONTWRITEBYTECODE=1 python3 release-stable-tools/v201/stable_publish.py
+        run: PYTHONDONTWRITEBYTECODE=1 python3 release-stable-tools/v202/stable_publish.py
       - name: Remove private source and temporary verifier
         if: always()
         shell: bash
         run: |
           rm -rf private-update-source "$RUNNER_TEMP/stable-native-verifier"
           rm -f "$RUNNER_TEMP/stable-verifier-build.log"
+
