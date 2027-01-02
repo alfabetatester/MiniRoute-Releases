@@ -12,8 +12,8 @@ PREVIOUS_CODE=20011
 PREVIOUS_ID=501942553
 LEGACY_ID=497306595
 # Preserve the actual reviewed GitHub Latest; do not change the owner's release selection.
-EXPECTED_STABLE_ID=500080805
-EXPECTED_STABLE_TAG='mr2-stable-v2.0.0'
+EXPECTED_STABLE_ID=501942553
+EXPECTED_STABLE_TAG='mr2-stable-v2.0.2'
 PREVIOUS_TAG='mr2-stable-v2.0.2'
 PREVIOUS_APK='MiniRoute-Android-v2.0.2.apk'
 PREVIOUS_SHA='cb83287d2f0809f41afe05622d0d0f7e5235b9bce54e9a3a0fe2d889ed2f6685'

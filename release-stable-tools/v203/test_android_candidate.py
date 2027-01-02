@@ -83,7 +83,7 @@ class DryTests(unittest.TestCase):
    with self.assertRaises(p.Refusal):p.check_previous_release()
   latest={**r,'id':p.EXPECTED_STABLE_ID,'tag_name':p.EXPECTED_STABLE_TAG}
   with patch.object(p,'api',return_value=latest):self.assertEqual(p.latest(),p.EXPECTED_STABLE_ID)
-  for candidate in [{'id':99,'tag_name':'v1.40','prerelease':False,'draft':False},{'id':p.LEGACY_ID,'tag_name':'v1.39','prerelease':False,'draft':False},r,{**latest,'draft':True},{**latest,'prerelease':True}]:
+  for candidate in [{'id':99,'tag_name':'v1.40','prerelease':False,'draft':False},{'id':p.LEGACY_ID,'tag_name':'v1.39','prerelease':False,'draft':False},{**latest,'id':500080805,'tag_name':'mr2-stable-v2.0.0'},{**latest,'id':99},{**latest,'tag_name':'v1.40'},{**latest,'draft':True},{**latest,'prerelease':True}]:
    with patch.object(p,'api',return_value=candidate):
     with self.assertRaises(p.Refusal):p.latest()
  def test_stage_creates_only_unpublished_draft(self):
