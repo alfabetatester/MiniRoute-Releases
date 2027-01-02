@@ -1,0 +1,60 @@
+name: MiniRoute local cryptographic privacy proof (no release)
+'on':
+  push:
+    branches: [main]
+    paths: ['.github/workflows/quiche-pq-regression.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: miniroute-local-pq-proof
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact private test revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: alfabetatester/MiniRoute
+          ref: 257d9908b990138f8a0513f40e73d78c862ea3fd
+          token: ${{ secrets.MINIROUTE_VALIDATOR_TOKEN }}
+          sparse-checkout: |
+            rust-core
+            miniroute-h2-transport
+          persist-credentials: false
+          path: private-prototype
+      - name: Install pinned toolchain
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal
+          rustup component add --toolchain 1.91.1 rustfmt
+      - name: Prove hybrid key exchange over authenticated local H3 and H2
+        env:
+          CARGO_TERM_COLOR: never
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          test "$(git -C private-prototype rev-parse HEAD)" = "257d9908b990138f8a0513f40e73d78c862ea3fd"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/pq-proof-target"
+          export RUSTFMT="$(rustup which --toolchain 1.91.1 rustfmt)"
+          run_test() {
+            local crate="$1" test="$2" marker="$3"
+            local logfile="$RUNNER_TEMP/$marker.log"
+            if ! cargo +1.91.1 test --locked --lib --manifest-path "private-prototype/$crate/Cargo.toml" "$test" > "$logfile" 2>&1; then
+              echo "$marker failed; private source diagnostics withheld."
+              grep -E '^error(\[[A-Z0-9]+\])?:' "$logfile" | sed -E 's/:.*//' | sort -u || true
+              exit 1
+            fi
+            grep -E "^test (tunnel::)?tests::$test \.\.\. ok$" "$logfile" >/dev/null
+            grep -E '^test result: ok\. 1 passed; 0 failed;' "$logfile" >/dev/null
+            echo "$marker passed"
+          }
+          run_test rust-core h3_default_client_supports_hybrid_mlkem768 MR_H3_PQ_CAPABLE
+          run_test miniroute-h2-transport h2_default_client_negotiates_hybrid_mlkem768 MR_H2_PQ_DEFAULT
+          echo 'Local mutually authenticated tunnel only. No Cloudflare registration or actual carrier observation.'
+      - name: Remove private files and logs
+        if: always()
+        run: |
+          rm -rf private-prototype "$RUNNER_TEMP/pq-proof-target"
+          rm -f "$RUNNER_TEMP/MR_H3_PQ_CAPABLE.log" "$RUNNER_TEMP/MR_H2_PQ_DEFAULT.log"
