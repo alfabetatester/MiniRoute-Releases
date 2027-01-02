@@ -1,5 +1,5 @@
 # Manual stage only: no release keys and no publication.
-name: MiniRoute Android stable 2.0.2 candidate stage (no publish)
+name: MiniRoute Android stable 2.0.3 candidate stage (no publish)
 'on':
   workflow_dispatch:
     inputs:
@@ -56,8 +56,8 @@ jobs:
         from pathlib import Path
         import xml.etree.ElementTree as ET
         p=ET.parse('private-prototype/miniroute-android2/src/main/AndroidManifest.xml').getroot(); a='{http://schemas.android.com/apk/res/android}'
-        assert p.attrib['package']=='org.miniroute.quiche' and p.attrib[a+'versionName']=='2.0.2' and p.attrib[a+'versionCode']=='20011'
-        assert '2.0.2' in Path('private-prototype/miniroute-android2/tests/updater/UpdateSafetyInstrumentation.java').read_text()
+        assert p.attrib['package']=='org.miniroute.quiche' and p.attrib[a+'versionName']=='2.0.3' and p.attrib[a+'versionCode']=='20012'
+        assert '2.0.3' in Path('private-prototype/miniroute-android2/tests/updater/UpdateSafetyInstrumentation.java').read_text()
         PYCHECK
         [[ -f private-prototype/miniroute-h2-transport/Cargo.toml ]] || { echo "Required shared MASQUE H2 transport crate is not present in the immutable private commit; refusing build."; exit 1; }
         [[ -f private-prototype/miniroute-ci/fixture-harness-h2/android/run-android-fixture.sh ]] || { echo "Required H3-to-H2 fixture is not present in the immutable private commit; refusing build."; exit 1; }
@@ -65,7 +65,7 @@ jobs:
         [[ -f private-prototype/miniroute-ci/fixture-harness-ipv6/android/run-android-fixture.sh ]] || { echo "Missing enrolled IPv6 H3 fixture"; exit 1; }
         [[ -f private-prototype/miniroute-ci/fixture-harness-h2-ipv6/android/run-android-fixture.sh ]] || { echo "Missing enrolled IPv6 H2 fixture"; exit 1; }
         [[ -f private-prototype/miniroute-ci/design-emulator-smoke.sh && -f private-prototype/miniroute-ci/design-isolated-emulator.sh ]] || { echo "Missing isolated visual smoke scripts"; exit 1; }
-        (cd release-tools/release-stable-tools/v202 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_android_candidate)
+        (cd release-tools/release-stable-tools/v203 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_android_candidate)
     - name: Install pinned Rust toolchain
       run: |
         rustup toolchain install 1.91.1 --profile minimal
@@ -124,7 +124,9 @@ jobs:
         [[ "$(grep -Ec '^test update_download::tests::exclusive_rename_and_unsupported_fs_copy_preserve_no_clobber \.\.\. ok$' "$base/enrollment-tests.log")" == 1 ]]
         grep -q 'Android hardlink denial confirmed.' "$base/updater-preview-instrumentation.log"
         grep -q 'Signed public APK staged and archive verified' "$base/updater-live-instrumentation.log"
-        echo 'Required authenticated metadata-empty response, MR250, and Android signed APK staging regressions passed.'
+        grep -q '^test tests::learned_transport_is_order_only \.\.\. ok$' "$base/android-native-host-tests.log"
+        grep -Fq 'Transport preference:' "$base/updater-jvm.log"
+        echo 'Required authenticated metadata-empty response, MR250, Android signed APK staging and transport order regressions passed.'
     - name: Required isolated native visual smoke
       id: visual_fixture
       if: ${{ !cancelled() && steps.base_build.outcome == 'success' }}
@@ -272,7 +274,7 @@ jobs:
       run: |-
         set -euo pipefail
         stage="$RUNNER_TEMP/preview-release-stage"
-        python3 release-tools/release-stable-tools/v202/android_candidate.py stage "$stage/candidate-android-unsigned.apk" --debug "$stage/tested-debug.apk" --light "$stage/android-light.png" --dark "$stage/android-dark.png"
+        python3 release-tools/release-stable-tools/v203/android_candidate.py stage "$stage/candidate-android-unsigned.apk" --debug "$stage/tested-debug.apk" --light "$stage/android-light.png" --dark "$stage/android-dark.png"
         rm -rf "$stage"
     - name: Remove private source, temporary signing keys and logs
       if: always()
@@ -288,4 +290,4 @@ jobs:
     name: android-stage
     if: github.ref == 'refs/heads/main' && inputs.confirm == true
 env:
-  MR_APPROVED_PRIVATE_SHA: 3c403c47d039c18de72a100dac37cbe343512f92
+  MR_APPROVED_PRIVATE_SHA: 92da6d2cdc15e1d308075dc0e815da616dadfb67
