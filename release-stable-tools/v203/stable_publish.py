@@ -149,10 +149,22 @@ def windows_png(path):
     req(geometry is not None and seen_data and done,'Incomplete Windows screenshot')
     return geometry
 
+def reviewed_asset_id(release,meta,pin_name):
+    # The reviewed trust anchors are the immutable draft identity, exact asset
+    # name, byte length and SHA-256. Resolve the numeric asset ID only inside
+    # the existing authorized publisher, and bind it before every download.
+    rows=[x for x in release['assets'] if x.get('name')==meta['name']]
+    req(len(rows)==1,'Reviewed asset missing or duplicated')
+    asset=rows[0];a.matches(asset,meta)
+    pid=asset.get('id');req(type(pid) is int and pid>0,'Invalid reviewed asset identity')
+    if pin_name in os.environ:
+        req(pid==a.ident(pin_name),'Reviewed asset ID changed')
+    return pid
+
 def reviewed_windows(d):
     run_id,attempt,public=windows_run()
     rid=a.ident('MR_WINDOWS_RELEASE_ID');r=windows_release(rid)
-    meta=a.expected(WINDOWS_PROVENANCE,'MR_WINDOWS_PROVENANCE');pid=a.ident('MR_WINDOWS_PROVENANCE_ID')
+    meta=a.expected(WINDOWS_PROVENANCE,'MR_WINDOWS_PROVENANCE');pid=reviewed_asset_id(r,meta,'MR_WINDOWS_PROVENANCE_ID')
     a.download(rid,pid,meta,d/WINDOWS_PROVENANCE,verify_release=windows_release)
     p=json.loads((d/WINDOWS_PROVENANCE).read_bytes());exact_windows_record(p,run_id,attempt,public)
     for n,m in p['assets'].items():

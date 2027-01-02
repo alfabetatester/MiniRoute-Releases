@@ -40,6 +40,15 @@ class StableTests(unittest.TestCase):
    for bad in [{**run,'event':'push'},{**run,'head_sha':'b'*40},{**run,'conclusion':'failure'},{**run,'head_branch':'other'}]:
     with patch.object(a,'api',return_value=bad),self.assertRaises(a.Refusal):s.windows_run()
    with patch.object(a,'api',side_effect=[run,{'total_count':0,'jobs':[]}]),self.assertRaises(a.Refusal):s.windows_run()
+ def test_reviewed_asset_id_bound_to_name_size_digest(self):
+  meta={'name':s.WINDOWS_PROVENANCE,'size':1261,'sha256':'a'*64}
+  row={'id':17,'name':meta['name'],'size':meta['size'],'digest':'sha256:'+meta['sha256'],'state':'uploaded'}
+  with patch.dict(os.environ,{},clear=True):
+   self.assertEqual(s.reviewed_asset_id({'assets':[row]},meta,'MR_WINDOWS_PROVENANCE_ID'),17)
+   for rows in [[],[row,row],[{**row,'id':0}],[{**row,'name':'different.json'}],[{**row,'size':1}],[{**row,'digest':'sha256:'+'b'*64}],[{**row,'state':'new'}]]:
+    with self.assertRaises(a.Refusal):s.reviewed_asset_id({'assets':rows},meta,'MR_WINDOWS_PROVENANCE_ID')
+  with patch.dict(os.environ,{'MR_WINDOWS_PROVENANCE_ID':'18'},clear=True),self.assertRaises(a.Refusal):
+   s.reviewed_asset_id({'assets':[row]},meta,'MR_WINDOWS_PROVENANCE_ID')
  def test_windows_provenance_exact(self):
   p=self.record();s.exact_windows_record(p,12,1,'a'*40)
   for bad in [{**p,'source_base':'f'*40},{**p,'native_gates':{**p['native_gates'],'wintun_receive':False}},{**p,'wintun':{'authenticode':'Unknown','sha256':s.WINTUN_SHA}},{**p,'assets':{}},{**p,'exe':{**p['exe'],'authenticode':'Valid'}}]:
